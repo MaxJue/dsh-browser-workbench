@@ -54,8 +54,9 @@ function createTimer() {
   }
 }
 
-function createHarness({ sessionId = 'session-a', activity = page, probe } = {}) {
+function createHarness({ sessionId = 'session-a', activity = page, probe, panelVisible } = {}) {
   const opened = []
+  const attached = []
   const controller = createPanelController(view => opened.push(view))
   const sessions = createSessions(sessionId)
   const clock = createTimer()
@@ -69,9 +70,12 @@ function createHarness({ sessionId = 'session-a', activity = page, probe } = {})
       return activity
     },
     view: 'live',
+    panelVisible,
     timer: clock.timer,
   })
-  return { controller, sessions, clock, opened, probes, dispose }
+  const mount = (openTab = view => attached.push(view)) =>
+    controller.attach(sessionId, 'tab-a', () => {}, openTab)
+  return { controller, sessions, clock, opened, attached, probes, dispose, mount }
 }
 
 test('auto reveal opens the live panel for new content during a running turn', async () => {
@@ -85,11 +89,12 @@ test('auto reveal opens the live panel for new content during a running turn', a
     await harness.clock.flush()
     assert.deepEqual(harness.probes, ['session-a'])
     assert.deepEqual(harness.opened, ['live'])
-    assert.equal(harness.clock.polling, false, 'revealing stops polling until the panel mounts')
+    assert.equal(harness.clock.polling, true, 'the watcher stays armed while the turn is running')
 
-    // 面板挂载后仍未运行结束，但面板已开，不再轮询。
+    // 面板挂载并显示后仍未运行结束：不再探测，但保留定时器以便发现侧栏被收起。
     harness.controller.attach('session-a', 'tab-a', () => {}, () => {})
-    assert.equal(harness.clock.polling, false)
+    await harness.clock.flush()
+    assert.deepEqual(harness.probes, ['session-a'])
   } finally {
     harness.dispose()
   }
@@ -109,7 +114,8 @@ test('auto reveal stays quiet without a running turn or with the panel already o
   try {
     open.controller.attach('session-a', 'tab-a', () => {}, () => {})
     open.sessions.setRunning(true)
-    assert.equal(open.clock.polling, false)
+    await open.clock.flush()
+    assert.deepEqual(open.probes, [])
     assert.deepEqual(open.opened, [])
   } finally {
     open.dispose()
@@ -194,4 +200,57 @@ test('switching the main session re-targets the probe and stops on dispose', asy
 
   harness.dispose()
   assert.equal(harness.clock.polling, false)
+})
+
+test('auto reveal reopens the browser when the right sidebar was collapsed but its tab stayed mounted', async () => {
+  const harness = createHarness({ panelVisible: () => false })
+  try {
+    // DSH 0.4 keeps the browser tab mounted after the right sidebar collapses, so
+    // the controller already reports it as open. The host's visibility is false.
+    const detach = harness.mount()
+    harness.sessions.setRunning(true)
+    assert.equal(harness.clock.polling, true)
+    await harness.clock.flush()
+    assert.deepEqual(harness.opened, [])
+    assert.deepEqual(harness.attached, ['live'])
+    detach()
+  } finally {
+    harness.dispose()
+  }
+})
+
+test('collapsing an auto-revealed sidebar suppresses the rest of the turn; the next turn opens again', async () => {
+  let visible = false
+  let activity = page
+  const harness = createHarness({ panelVisible: () => visible, probe: () => activity })
+  try {
+    harness.sessions.setRunning(true)
+    await harness.clock.flush()
+    assert.deepEqual(harness.opened, ['live'])
+
+    // The tab mounts and the column is expanded.
+    const detach = harness.mount()
+    visible = true
+    await harness.clock.flush()
+    assert.equal(harness.probes.length, 1, 'a visible panel is never probed')
+
+    // The user collapses the right sidebar; the panel body stays mounted.
+    visible = false
+    await harness.clock.flush()
+    assert.equal(harness.clock.polling, false, 'collapsing an auto-revealed panel dismisses the turn')
+    activity = { ...page, activeUrl: 'https://iana.org' }
+    harness.sessions.notify()
+    assert.equal(harness.clock.polling, false)
+    assert.deepEqual(harness.attached, [], 'no second reveal in the same turn')
+
+    // The next turn gets a fresh chance, even though the sidebar is still collapsed.
+    harness.sessions.setRunning(false)
+    harness.sessions.setRunning(true)
+    assert.equal(harness.clock.polling, true)
+    await harness.clock.flush()
+    assert.deepEqual(harness.attached, ['live'])
+    detach()
+  } finally {
+    harness.dispose()
+  }
 })

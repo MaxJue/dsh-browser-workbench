@@ -26,6 +26,10 @@ interface CompatibleSidebarRight {
   openTab(kind: string, options?: { params?: BrowserTabParams }): void
   close(tabId: string): void
   active(): CompatibleSidebarRightTab | undefined
+  /** DSH 0.4+: whether the right column is expanded; absent on older hosts. */
+  isExpanded?(): boolean
+  /** DSH 0.4+: the on-screen Session; absent on older hosts. */
+  mounted?: { getSnapshot(): string | undefined }
 }
 
 /**
@@ -123,6 +127,16 @@ export function apply(ctx: BrowserClientContext): void {
         controller,
         probe: sessionId => port.activity(sessionId),
         view: 'live',
+        panelVisible: sessionId => {
+          // DSH 0.4 keeps the right sidebar's tab bodies mounted after the column is
+          // collapsed, so the controller still reports the panel as open. Ask the
+          // host whether the browser tab is actually on screen instead.
+          if (typeof ctx.sidebarRight.isExpanded !== 'function') return undefined
+          if (ctx.sidebarRight.mounted !== undefined
+            && ctx.sidebarRight.mounted.getSnapshot() !== sessionId) return false
+          return ctx.sidebarRight.isExpanded()
+            && ctx.sidebarRight.active()?.kind === BROWSER_TAB_KIND
+        },
       }),
     'browser scope auto reveal',
   )

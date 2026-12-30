@@ -27,6 +27,12 @@ export interface AutoRevealOptions {
   probe(sessionId: string): Promise<BrowserPanelActivity | undefined>
   /** 自动展开时面板要停在哪一页，当前只服务实况。 */
   view: BrowserPanelView
+  /**
+   * Whether the live panel is actually on screen. Hosts that keep a collapsed
+   * right sidebar's tabs mounted must report false there; returning undefined
+   * falls back to the panel controller's mounted state.
+   */
+  panelVisible?(sessionId: string): boolean | undefined
   intervalMs?: number
   timer?: AutoRevealTimer
 }
@@ -63,6 +69,9 @@ export function installAutoReveal(options: AutoRevealOptions): () => void {
   let probing = false
   let disposed = false
 
+  const isPanelOpen = (sessionId: string): boolean =>
+    options.panelVisible?.(sessionId) ?? options.controller.getSnapshot(sessionId).open
+
   const stopPolling = (): void => {
     if (stopTimer === undefined) return
     stopTimer()
@@ -72,7 +81,18 @@ export function installAutoReveal(options: AutoRevealOptions): () => void {
   const tick = async (): Promise<void> => {
     if (probing) return
     const sessionId = options.sessions.current()
-    if (sessionId === undefined || options.controller.getSnapshot(sessionId).open) return
+    if (sessionId === undefined) return
+    const visible = options.panelVisible?.(sessionId)
+    const mountedOpen = options.controller.getSnapshot(sessionId).open
+    if (visible ?? mountedOpen) return
+    // DSH 0.4 keeps the panel mounted when the right sidebar collapses. Treat
+    // that as the user closing this turn's auto-revealed panel, exactly like
+    // closing its tab, so it does not immediately pop back.
+    if (visible === false && mountedOpen && autoRevealed.has(sessionId)) {
+      dismissed.add(sessionId)
+      stopPolling()
+      return
+    }
     probing = true
     try {
       const activity = await options.probe(sessionId)
@@ -83,7 +103,7 @@ export function installAutoReveal(options: AutoRevealOptions): () => void {
       const reveal = shouldAutoReveal({
         activity,
         running: options.sessions.running(sessionId),
-        panelOpen: options.controller.getSnapshot(sessionId).open,
+        panelOpen: isPanelOpen(sessionId),
         enabled: true,
         dismissed: dismissed.has(sessionId),
         revealedSignature: revealed.get(sessionId),
@@ -92,8 +112,8 @@ export function installAutoReveal(options: AutoRevealOptions): () => void {
       if (!options.controller.open(sessionId, options.view).ok) return
       revealed.set(sessionId, signature)
       autoRevealed.add(sessionId)
-      // 面板挂载会通过 subscribe 再触发一次 sync；先停表，避免同一轮重复探测。
-      stopPolling()
+      // Keep watching while the turn runs: a collapsed sidebar keeps the panel
+      // mounted, and the next tick has to notice that it left the screen.
     } catch {
       // 探测失败不是用户可见错误，下一轮再试。
     } finally {
@@ -131,9 +151,10 @@ export function installAutoReveal(options: AutoRevealOptions): () => void {
       else running.set(sessionId, currentRunning)
     }
     if (sessionId !== watched) watchPanel(sessionId)
+    // Stay armed while the panel is visible so a collapsed sidebar is noticed
+    // and treated as the user dismissing this turn's auto reveal.
     const active = sessionId !== undefined
       && currentRunning === true
-      && !panelOpen
       && !dismissed.has(sessionId)
     if (active && stopTimer === undefined) {
       stopTimer = timer.repeat(() => { void tick() }, intervalMs)
