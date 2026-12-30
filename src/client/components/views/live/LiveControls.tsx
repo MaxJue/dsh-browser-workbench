@@ -1,5 +1,6 @@
 import css from '../../../panel.module.css'
 import type { BrowserLiveViewMode, BrowserPanelSnapshot } from '../../../../domain/protocol.ts'
+import type { BrowserTranslate } from '../../../locale.ts'
 
 export interface LiveControlsProps {
   snapshot: BrowserPanelSnapshot
@@ -13,6 +14,7 @@ export interface LiveControlsProps {
   onResetSplitRatio: () => void
   onToggleShareDrag: () => void
   onClosePanel: () => void
+  t: BrowserTranslate
 }
 
 // 实况控制只服务人：看画面、切显示、双页比对、拖拽分享。agent 向的诊断与
@@ -29,106 +31,107 @@ export function LiveControls({
   onResetSplitRatio,
   onToggleShareDrag,
   onClosePanel,
+  t,
 }: LiveControlsProps) {
   return (
     <details className={css.liveControls}>
-      <summary>实况控制</summary>
+      <summary>{t('live.controls')}</summary>
       <div className={css.liveControlPanel}>
         <div className={css.liveControlStatus}>
           <span>
             {snapshot.liveView === undefined
-              ? '等待画面尺寸'
-              : `当前画面 ${snapshot.liveView.width}×${snapshot.liveView.height}${snapshot.liveView.reflowed ? `，重排 ${snapshot.liveView.reflowedElements}` : ''}`}
+              ? t('live.waitingSize')
+              : `${t('live.size', { width: snapshot.liveView.width, height: snapshot.liveView.height })}${snapshot.liveView.reflowed ? t('live.reflowSuffix', { count: snapshot.liveView.reflowedElements }) : ''}`}
           </span>
         </div>
         <div className={css.liveControlActions}>
           <button
             type="button"
-            aria-label="切换为标准显示"
-            title="标准显示：固定1280×720，完整显示桌面布局"
+            aria-label={t('live.standard.aria')}
+            title={t('live.standard.title')}
             data-selected={snapshot.liveView?.mode === 'standard' || undefined}
             onClick={() => onSwitchLiveView('standard')}
           >
-            标准显示
+            {t('live.standard')}
           </button>
           <button
             type="button"
-            aria-label="切换为自适应显示"
-            title="自适应显示：真实Viewport跟随可用区域"
+            aria-label={t('live.adaptive.aria')}
+            title={t('live.adaptive.title')}
             data-selected={snapshot.liveView?.mode === 'adaptive' || undefined}
             onClick={() => onSwitchLiveView('adaptive')}
           >
-            自适应显示
+            {t('live.adaptive')}
           </button>
           {!snapshot.splitView?.enabled ? (
             <>
               <button
                 type="button"
-                aria-label="开启上下双页显示"
-                title="将两个网页按上下排列"
+                aria-label={t('live.openTopBottom.aria')}
+                title={t('live.openTopBottom.title')}
                 onClick={() => onOpenSplitView('top-bottom')}
               >
-                上下双页
+                {t('live.openTopBottom')}
               </button>
               <button
                 type="button"
-                aria-label="开启左右双页显示"
-                title="将两个网页按左右排列"
+                aria-label={t('live.openLeftRight.aria')}
+                title={t('live.openLeftRight.title')}
                 onClick={() => onOpenSplitView('left-right')}
               >
-                左右双页
+                {t('live.openLeftRight')}
               </button>
             </>
           ) : (
             <>
               <button
                 type="button"
-                aria-label="返回单页显示"
-                title="关闭双页并保留焦点标签"
+                aria-label={t('live.single.aria')}
+                title={t('live.single.title')}
                 onClick={onCloseSplitView}
               >
-                返回单页
+                {t('live.single')}
               </button>
               <button
                 type="button"
-                aria-label={splitOrientation === 'left-right' ? '切换为上下双页' : '切换为左右双页'}
+                aria-label={splitOrientation === 'left-right' ? t('live.toggleToTopBottom.aria') : t('live.toggleToLeftRight.aria')}
                 onClick={onToggleSplitOrientation}
               >
-                {splitOrientation === 'left-right' ? '切换上下' : '切换左右'}
+                {splitOrientation === 'left-right' ? t('live.toggleToTopBottom') : t('live.toggleToLeftRight')}
               </button>
               <button
                 type="button"
-                aria-label={splitOrientation === 'left-right' ? '交换左右网页' : '交换上下网页'}
+                aria-label={splitOrientation === 'left-right' ? t('live.swapLeftRight.aria') : t('live.swapTopBottom.aria')}
                 onClick={onSwapSplitPanes}
               >
-                {splitOrientation === 'left-right' ? '交换左右' : '交换上下'}
+                {splitOrientation === 'left-right' ? t('live.swapLeftRight') : t('live.swapTopBottom')}
               </button>
               <button
                 type="button"
-                aria-label="恢复双页均分"
-                title="恢复50/50均分"
+                aria-label={t('live.resetRatio.aria')}
+                title={t('live.resetRatio.title')}
                 onClick={onResetSplitRatio}
               >
-                恢复均分
+                {t('live.resetRatio')}
               </button>
             </>
           )}
           <button
             type="button"
             aria-pressed={shareDragArmed}
-            aria-label={shareDragArmed ? '取消拖拽分享画面' : '武装下一次拖拽分享画面'}
+            aria-label={shareDragArmed ? t('live.share.cancelAria') : t('live.share.armAria')}
             title={
               shareDragArmed
-                ? '下一次从实况画面拖动会生成对话图片附件；拖拽结束后自动关闭'
-                : '仅武装下一次画面拖拽，普通拖动不会生成附件'
+                ? t('live.share.armedTitle')
+                : t('live.share.idleTitle')
             }
             data-selected={shareDragArmed || undefined}
             onClick={onToggleShareDrag}
           >
-            {shareDragArmed ? '等待拖拽画面' : '拖拽分享画面'}
+            {shareDragArmed ? t('live.share.armed') : t('live.share.idle')}
           </button>
-          <button type="button" aria-label="关闭右侧浏览器" title="关闭右侧浏览器" onClick={onClosePanel}>
-            关闭右侧浏览器
+          <button type="button" aria-label={t('live.closePanel')} title={t('live.closePanel')} onClick={onClosePanel}>
+            {t('live.closePanel')}
           </button>
         </div>
       </div>

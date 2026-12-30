@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import css from '../../panel.module.css'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   BrowserLivePaneSnapshot,
   BrowserLiveViewInput,
@@ -19,6 +19,7 @@ import { useSplitResize } from '../../hooks/useSplitResize.ts'
 import { useLiveViewport } from '../../hooks/useLiveViewport.ts'
 import { usePointerGestures, type LiveIdentity } from '../../hooks/usePointerGestures.ts'
 import { useImeProxy } from '../../hooks/useImeProxy.ts'
+import type { BrowserTranslate } from '../../locale.ts'
 import { TabBar } from '../common/TabBar.tsx'
 import { NavigationBar } from '../common/NavigationBar.tsx'
 import { ErrorAlert } from '../common/ErrorAlert.tsx'
@@ -35,9 +36,11 @@ export function BrowserPanel({
   port,
   controller,
   useTabInfo,
+  t,
 }: SessionSlotProps<'sidebar.right.pane.tab'> & {
   port: Port
   controller: PanelController
+  t: BrowserTranslate
 }) {
   const { tab } = useTabInfo()
   const onClose = tab.actions.close
@@ -55,14 +58,21 @@ export function BrowserPanel({
   openTabRef.current = reopenLiveTab
 
   useEffect(
-    () =>
-      controller.attach(
+    () => {
+      const detach = controller.attach(
         sessionId,
         tab.id,
         () => closeTabRef.current(),
         () => openTabRef.current(),
-      ),
-    [controller, sessionId, tab.id],
+      )
+      return () => {
+        detach()
+        if (!controller.getSnapshot(sessionId).open) {
+          void port.close(sessionId, LIVE).catch(() => {})
+        }
+      }
+    },
+    [controller, sessionId, tab.id, port],
   )
 
   useEffect(() => {
@@ -72,6 +82,7 @@ export function BrowserPanel({
   const { snapshot, error, setError, clearError } = useBrowserSnapshot(sessionId, LIVE, port)
 
   const [address, setAddress] = useState('')
+  const addressEditingRef = useRef(false)
   const [shareDragArmed, setShareDragArmed] = useState(false)
   const suppressSharedFrameClick = useRef(false)
   const livePanelRef = useRef<HTMLDivElement>(null)
@@ -80,7 +91,7 @@ export function BrowserPanel({
   const topLiveRef = useRef<HTMLImageElement>(null)
   const bottomLiveRef = useRef<HTMLImageElement>(null)
 
-  const run = async (operation: () => Promise<unknown>, fallback: string): Promise<unknown> => {
+  const run = useCallback(async (operation: () => Promise<unknown>, fallback: string): Promise<unknown> => {
     try {
       const result = await operation()
       const output = result as { ok?: boolean; data?: { message?: string } }
@@ -90,28 +101,31 @@ export function BrowserPanel({
       setError(cause instanceof Error ? cause.message : String(cause))
       return undefined
     }
-  }
+  }, [setError])
 
-  const runTabs = (input: BrowserPanelTabInput) =>
-    run(() => port.tabs(sessionId, input), '浏览器标签操作需要恢复后重试。')
-  const runLiveView = (input: BrowserLiveViewInput) =>
-    run(() => port.liveView(sessionId, input), '实况显示模式切换需要恢复后重试。')
-  const runSplitView = (input: BrowserSplitViewInput) =>
-    run(() => port.splitView(sessionId, input), '浏览器双页分屏操作需要恢复后重试。')
+  const runTabs = useCallback((input: BrowserPanelTabInput) =>
+    run(() => port.tabs(sessionId, input), t('errors.tabs')), [port, run, sessionId, t])
+  const runLiveView = useCallback((input: BrowserLiveViewInput) =>
+    run(() => port.liveView(sessionId, input), t('errors.liveView')), [port, run, sessionId, t])
+  const runSplitView = useCallback((input: BrowserSplitViewInput) =>
+    run(() => port.splitView(sessionId, input), t('errors.splitView')), [port, run, sessionId, t])
   // 输入端点只在较新的宿主上存在：客户端已升级而宿主没重启时，把 RPC 的原文换成可执行的提示。
-  const runInput = async (input: BrowserUserInput): Promise<unknown> => {
+  const runInput = useCallback(async (input: BrowserUserInput): Promise<unknown> => {
     try {
-      return await port.userInput(sessionId, input)
+      const result = await port.userInput(sessionId, input)
+      const output = result as { ok?: boolean; data?: { message?: string } }
+      setError(output.ok === false ? output.data?.message ?? t('errors.input') : undefined)
+      return result
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       setError(
         message.includes('unknown browser tools endpoint')
-          ? '宿主仍是旧版本，还不支持面板输入：请完全退出并重新打开 DSH，然后刷新本页面。'
+          ? t('errors.oldHostInput')
           : message,
       )
       return undefined
     }
-  }
+  }, [port, sessionId, setError, t])
 
   const activeTab = snapshot.tabs.find(item => item.viewId === snapshot.activeViewId)
   const splitOrientation = snapshot.splitView?.orientation ?? 'top-bottom'
@@ -149,6 +163,7 @@ export function BrowserPanel({
     snapshot.splitView?.ratio ?? 0.5,
     splitOrientation,
     runSplitView,
+    t,
   )
 
   const { liveCanvasRef, topCanvasRef, bottomCanvasRef } = useLiveViewport(
@@ -165,6 +180,7 @@ export function BrowserPanel({
     liveIdentity,
     runInput,
     setError,
+    t,
   )
 
   const { livePointerHandlers } = usePointerGestures(
@@ -177,8 +193,13 @@ export function BrowserPanel({
   )
 
   useEffect(() => {
+    addressEditingRef.current = false
     setAddress(activeTab?.url ?? '')
-  }, [snapshot.activeViewId, activeTab?.url])
+  }, [snapshot.activeViewId])
+
+  useEffect(() => {
+    if (!addressEditingRef.current) setAddress(activeTab?.url ?? '')
+  }, [activeTab?.url])
 
   const switchLiveView = async (mode: BrowserLiveViewMode) => {
     const canvas = liveCanvasRef.current
@@ -240,7 +261,7 @@ export function BrowserPanel({
   }
 
   // 滚轮同样先映射坐标：页面把滚动绑在指针所在元素上，不传坐标就会滚错容器。
-  const onWheel = (event: React.WheelEvent<HTMLImageElement>, pane?: BrowserSplitViewPane) => {
+  const onWheel = (event: WheelEvent, pane?: BrowserSplitViewPane) => {
     event.preventDefault()
     const target = point(event.clientX, event.clientY, pane)
     const identity = liveIdentity(pane)
@@ -259,12 +280,12 @@ export function BrowserPanel({
   return (
     <section className={css.panel} data-live={true}>
       <div ref={browserShellRef} className={css.browserShell}>
-        <ErrorAlert error={error} onClose={clearError} />
+        <ErrorAlert error={error} onClose={clearError} t={t} />
 
         {!snapshot.available && (
           <div className={css.connectionRequired} role="status">
-            <strong>浏览器尚未启动</strong>
-            <span>直接调用浏览器工具会自动启动本 Session 独立的浏览器；启动后这里显示实况画面。</span>
+            <strong>{t('panel.notStarted.title')}</strong>
+            <span>{t('panel.notStarted.description')}</span>
           </div>
         )}
 
@@ -272,6 +293,7 @@ export function BrowserPanel({
           <>
             <TabBar
               tabs={snapshot.tabs}
+              t={t}
               onSelectTab={viewId => {
                 void runTabs({ action: 'select', viewId, notifyAgent: true })
               }}
@@ -286,7 +308,13 @@ export function BrowserPanel({
             <NavigationBar
               activeViewId={snapshot.activeViewId}
               address={address}
+              t={t}
               onAddressChange={setAddress}
+              onAddressFocus={() => { addressEditingRef.current = true }}
+              onAddressBlur={() => {
+                addressEditingRef.current = false
+                setAddress(activeTab?.url ?? '')
+              }}
               onNavigate={() => {
                 void navigateAddress()
               }}
@@ -309,12 +337,13 @@ export function BrowserPanel({
 
             <div className={css.browserContent}>
               {snapshot.tabs.length === 0 && (
-                <div className={css.message}>{snapshot.message ?? '当前没有浏览器标签，请点击 + 新建标签。'}</div>
+                <div className={css.message}>{snapshot.message ?? t('panel.noTabs')}</div>
               )}
 
               {snapshot.activeViewId !== undefined && (
                 <LiveView
                   snapshot={snapshot}
+                  t={t}
                   shareDragArmed={shareDragArmed}
                   splitRatio={splitRatio}
                   splitOrientation={splitOrientation}

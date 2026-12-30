@@ -37,6 +37,7 @@ export function useBrowserSnapshot(sessionId: string, view: BrowserPanelView, po
           view === 'diagnostic' ? diagnosticReadSequence : undefined,
         )
         if (disposed) return
+        setError(undefined)
 
         const receivedFrame = next.frame !== undefined || (next.splitView?.panes ?? []).some(item => item.frame !== undefined)
         if (view === 'live') {
@@ -89,7 +90,6 @@ export function useBrowserSnapshot(sessionId: string, view: BrowserPanelView, po
     return () => {
       disposed = true
       if (timer !== undefined) clearTimeout(timer)
-      void port.close(sessionId, view).catch(() => {})
     }
   }, [port, sessionId, view])
 

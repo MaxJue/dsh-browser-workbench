@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { resetSessionProvider } from '../../src/provider/provider.ts'
 
 async function readRuntimeSource() {
   const parts = await Promise.all([
@@ -44,4 +45,36 @@ test('not-connected panel errors explain the automatic per-session browser', asy
   const source = await readRuntimeSource()
   assert.match(source, /直接调用浏览器工具会自动启动本 Session 独立的浏览器/)
   assert.doesNotMatch(source, /请先在 Provider 面板连接已开启远程调试的 Chrome 或 Edge。/)
+})
+
+test('resetSessionProvider clears a stale binding and restores a retryable session', () => {
+  const session = {
+    providerBinding: { kind: 'isolated-persistent', context: { closed: true }, profileName: 'default' },
+    provider: 'managed',
+    providerEndpoint: 'http://127.0.0.1:9222',
+    providerBrowser: {},
+    persistentProfile: 'default',
+    loadedExtensions: [{ extensionId: 'a'.repeat(32) }],
+    loadedExtensionIds: new Set(['a'.repeat(32)]),
+    openingExtensionPopup: { extensionId: 'a'.repeat(32), name: 'Demo' },
+    extensionPopup: { extensionId: 'a'.repeat(32), name: 'Demo' },
+    activeViewId: 'v1',
+    splitView: { enabled: true, topViewId: 'v1', bottomViewId: 'v2', focusedPane: 'top', orientation: 'top-bottom', ratio: 0.5, changedAt: 1, panes: { top: {}, bottom: {} } },
+  }
+
+  resetSessionProvider(session)
+
+  assert.deepEqual(session.providerBinding, { kind: 'disconnected' })
+  assert.equal(session.provider, 'disconnected')
+  assert.equal(session.providerEndpoint, undefined)
+  assert.equal(session.providerBrowser, undefined)
+  assert.equal(session.persistentProfile, undefined)
+  assert.deepEqual(session.loadedExtensions, [])
+  assert.equal(session.loadedExtensionIds.size, 0)
+  assert.equal(session.openingExtensionPopup, undefined)
+  assert.equal(session.extensionPopup, undefined)
+  assert.equal(session.activeViewId, '')
+  assert.equal(session.splitView.enabled, false)
+  assert.equal(session.splitView.topViewId, undefined)
+  assert.equal(session.splitView.bottomViewId, undefined)
 })

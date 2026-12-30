@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { BrowserControllerStore } from '../controller/browser-controller.ts'
-import type { BrowserRuntime } from '../runtime/runtime.ts'
+import type { BrowserRuntimePanelActions as BrowserRuntime } from '../runtime/runtime-panel-actions.ts'
 
 export interface BrowserSafetyPolicyOptions {
   definitions: readonly ToolDefinition[]
@@ -39,8 +39,11 @@ export function bindBrowserSafetyPolicy(ctx: Context, runtime: BrowserRuntime, o
     if (!owned) return next()
 
     const child = exec.agent?.session.header.origin === 'subagent'
-    const debuggerMutation = exec.name === 'browser_debugger' && isRecord(exec.arguments) && /^(detach|pause|resume|step_over|step_into|step_out|set_breakpoint|remove_breakpoint)$/.test(String(exec.arguments.action))
-    const debuggerSensitiveRead = exec.name === 'browser_debugger' && isRecord(exec.arguments) && /^(script_source|source_map)$/.test(String(exec.arguments.action))
+    const debuggerAction = exec.name === 'browser_debugger' && isRecord(exec.arguments) && typeof exec.arguments.action === 'string'
+      ? exec.arguments.action
+      : undefined
+    const debuggerMutation = debuggerAction !== undefined && /^(detach|pause|resume|step_over|step_into|step_out|set_breakpoint|remove_breakpoint)$/.test(debuggerAction)
+    const debuggerSensitiveRead = debuggerAction !== undefined && /^(script_source|source_map|scope_variables)$/.test(debuggerAction)
     const diagnoseSensitiveRead = exec.name === 'browser_diagnose' && isRecord(exec.arguments) && exec.arguments.action === 'report'
     const recorderMutation = exec.name === 'browser_diagnose' && isRecord(exec.arguments) && /^recorder_(start|pause|resume|clear|stop|mark|complete)$/.test(String(exec.arguments.action))
     const networkSensitive = exec.name === 'browser_network_control' && isRecord(exec.arguments) && exec.arguments.action !== 'list_paused'
@@ -54,18 +57,23 @@ export function bindBrowserSafetyPolicy(ctx: Context, runtime: BrowserRuntime, o
     const evaluateSensitive = exec.name === 'browser_evaluate'
     const v2Sensitive = debuggerSensitiveRead || diagnoseSensitiveRead || recorderMutation || networkSensitive || profileSensitive || providerMutation || extensionMutation || emulateMutation || evaluateSensitive
     // 空白页签不访问外部地址，继续免审批；携带非空 URL 的 new 与 browser_navigate 具有相同导航副作用。
-    const tabNavigation = exec.name === 'browser_tabs' && isRecord(exec.arguments) && exec.arguments.action === 'new' && typeof exec.arguments.url === 'string' && exec.arguments.url.trim() !== '' && exec.arguments.url.trim() !== 'about:blank'
+    const tabAction = exec.name === 'browser_tabs' && isRecord(exec.arguments) && typeof exec.arguments.action === 'string'
+      ? exec.arguments.action
+      : undefined
+    const tabNavigation = tabAction === 'new' && isRecord(exec.arguments) && typeof exec.arguments.url === 'string' && exec.arguments.url.trim() !== '' && exec.arguments.url.trim() !== 'about:blank'
+    const tabStateChange = tabAction === 'select' || tabAction === 'close'
+    const evidenceClear = (exec.name === 'browser_console_messages' || exec.name === 'browser_network_requests') && isRecord(exec.arguments) && exec.arguments.clear === true
     // 导航、对话框与指针交互同样改变页面状态（并可能触发外部网络副作用），属于交互能力。
     const navigationMutation = exec.name === 'browser_navigate' || exec.name === 'browser_navigate_back' || exec.name === 'browser_handle_dialog'
     const pointerInteraction = exec.name === 'browser_hover' || exec.name === 'browser_scroll'
     const session = exec.agent?.session
     const permissionPreset = session === undefined ? undefined : ctx.permissionPresets.current(session)
 
-    if (child && !options.subagentInteractive && (exec.name === 'browser_diagnose' || debuggerMutation || liveViewMutation || splitViewMutation || v2Sensitive || navigationMutation || pointerInteraction || tabNavigation || /^(browser_click|browser_type|browser_press_key|browser_select_option|browser_upload_file|browser_download)$/.test(exec.name))) {
+    if (child && !options.subagentInteractive && (exec.name === 'browser_diagnose' || debuggerAction !== undefined || liveViewMutation || splitViewMutation || v2Sensitive || navigationMutation || pointerInteraction || tabNavigation || tabStateChange || evidenceClear || /^(browser_click|browser_type|browser_press_key|browser_select_option|browser_upload_file|browser_download)$/.test(exec.name))) {
       return { kind: 'deny', reason: `delegated browser session cannot use ${exec.name}` }
     }
     if (child) return { kind: 'allow' }
-    if (debuggerMutation || v2Sensitive || tabNavigation || /^(browser_navigate|browser_click|browser_type|browser_press_key|browser_select_option|browser_handle_dialog|browser_upload_file|browser_download)$/.test(exec.name)) {
+    if (debuggerMutation || v2Sensitive || tabNavigation || navigationMutation || pointerInteraction || /^(browser_click|browser_type|browser_press_key|browser_select_option|browser_upload_file|browser_download)$/.test(exec.name)) {
       if (permissionPreset === 'danger-full-access') {
         // DSH Full access 使用 approval/policy=never 关闭审批提示；顶层插件工具必须在进入 Approval 前直接放行，否则 ask 会被无弹窗解释为用户拒绝。
         return { kind: 'allow' }
@@ -85,4 +93,3 @@ export function bindBrowserSafetyPolicy(ctx: Context, runtime: BrowserRuntime, o
     return { kind: 'allow' }
   })
 }
-

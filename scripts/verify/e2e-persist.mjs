@@ -8,7 +8,7 @@
 import { chromium } from 'playwright-core'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { BrowserRuntime } from '../../src/runtime/runtime.ts'
+import { BrowserRuntimePanelActions as BrowserRuntime } from '../../src/runtime/runtime-panel-actions.ts'
 import { resolveConfig } from '../../src/domain/policy.ts'
 import { launchBrowser } from './browser.mjs'
 

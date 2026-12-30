@@ -58,3 +58,32 @@ export function diagnosticRange(
     },
   }
 }
+
+/**
+ * Checkpoints are compared against each other, so each one must carry the same
+ * observation window (the full debug session, never a delta since the previous
+ * checkpoint). Explicit range selectors are inspect-only and are ignored here.
+ */
+export function checkpointDiagnosticRange(
+  session: SessionState,
+  view: ViewState,
+  input: BrowserDiagnoseInput,
+  journal: EventJournal,
+  debugSessions: DebugSessionStore,
+) {
+  const debugSession = debugSessions.require(session.key)
+  return diagnosticRange(
+    session,
+    view,
+    {
+      ...input,
+      sinceCursor: undefined,
+      sinceCheckpointId: undefined,
+      sinceActionId: undefined,
+      untilActionId: undefined,
+    },
+    debugSession.startedCursor.sequence,
+    journal,
+    debugSessions,
+  )
+}

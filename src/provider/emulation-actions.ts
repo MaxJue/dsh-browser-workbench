@@ -49,6 +49,10 @@ export async function emulateBrowser(input: BrowserEmulateInput, dependencies: E
     if (input.device === undefined) fail('INVALID_ARGS', 'device requires device')
     const descriptor = devices[input.device]
     if (descriptor === undefined) fail('INVALID_ARGS', `unknown Playwright device ${JSON.stringify(input.device)}`)
+    if (state.emulationUserAgent === undefined) {
+      state.emulationUserAgent = await view.page.evaluate(() => navigator.userAgent)
+        .catch(() => rawCdp(state.session).send('Browser.getVersion').then(result => typeof result.userAgent === 'string' ? result.userAgent : undefined).catch(() => undefined))
+    }
     await dependencies.clearAdaptiveFit(view)
     await client.send('Emulation.setDeviceMetricsOverride', {
       width: descriptor.viewport.width,
@@ -88,8 +92,13 @@ export async function emulateBrowser(input: BrowserEmulateInput, dependencies: E
       client.send('Emulation.setTimezoneOverride', { timezoneId: '' }).catch(() => ({})),
       client.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => ({})),
       client.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => ({})),
+      client.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => ({})),
+      state.emulationUserAgent === undefined
+        ? Promise.resolve()
+        : client.send('Emulation.setUserAgentOverride', { userAgent: state.emulationUserAgent }).catch(() => ({})),
       dependencies.clearPermissions(),
     ])
+    state.emulationUserAgent = undefined
     applyFixedViewport(view, state, session, STANDARD_VIEWPORT.width, STANDARD_VIEWPORT.height, 1, false)
   } else fail('INVALID_ARGS', `unknown browser_emulate action ${JSON.stringify(input.action)}`)
   return { ok: true, action: 'emulate', viewId: view.viewId, data: asData({ action: input.action }) }

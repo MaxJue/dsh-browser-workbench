@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { fail } from '../domain/errors.ts'
-import { assertUrlAllowed, redactUrl } from '../domain/policy.ts'
+import { assertUrlAllowed, redactText, redactUrl, redactUrlSafe } from '../domain/policy.ts'
 import type {
   BrowserDebuggerInput,
   BrowserEmulateInput,
@@ -26,6 +26,7 @@ import { syncScreencasts as syncScreencastsModule } from '../view/screencast-syn
 import { mutateSplitView } from '../view/split-view-actions.ts'
 import { BrowserRuntimeFoundation } from './runtime-core-foundation.ts'
 import { debuggerState, visualCaptureState } from './runtime-projections.ts'
+import type { BuildIdentity } from '../diagnostics/build-registry.ts'
 
 function asData(value: unknown): ToolOutput['data'] {
   return value as ToolOutput['data']
@@ -290,7 +291,16 @@ export class BrowserRuntimeViewServices extends BrowserRuntimeFoundation {
             ...(registered?.scriptSha256 === undefined ? {} : { scriptSha256: registered.scriptSha256 }),
             ...(registered?.sourceMapSha256 === undefined ? {} : { sourceMapSha256: registered.sourceMapSha256 }),
           })
-          return { ok: true, action: 'source_map', viewId: view.viewId, data: asData({ script, build, artifact }) }
+          return {
+            ok: true,
+            action: 'source_map',
+            viewId: view.viewId,
+            data: asData({
+              script: { ...script, url: redactUrlSafe(script.url) },
+              build: redactBuildProjection(build),
+              artifact,
+            }),
+          }
         }
         const build = this.builds.bindSource(session.key, input.scriptId, { source, ...(sourceMapUrl === undefined ? {} : { sourceMapUrl: sourceMapUrl.startsWith('data:') ? `${script.url}#inline-source-map` : new URL(sourceMapUrl, script.url).href }) })
         const registered = this.builds.script(session.key, input.scriptId)
@@ -300,14 +310,16 @@ export class BrowserRuntimeViewServices extends BrowserRuntimeFoundation {
           : sourceMapUrl.startsWith('data:')
             ? { sourceMapUrl: '[INLINE_DATA_URL]' }
             : script.url === ''
-              ? { sourceMapUrl: sourceMapUrl.slice(0, 500) }
+              ? { sourceMapUrl: redactText(sourceMapUrl.slice(0, 500)) }
               : { sourceMapUrl: redactUrl(new URL(sourceMapUrl, script.url).href) }
+        const publicScript = { ...script, url: redactUrlSafe(script.url) }
+        const publicBuild = redactBuildProjection(build)
         if (Buffer.byteLength(source) > this.config.maxOutputChars) {
           const artifact = await this.artifacts.save(session.key, 'script-source', `script-${input.scriptId}.js`, source)
           state.profile.artifacts.push(artifact)
-          return { ok: true, action: 'script_source', viewId: view.viewId, data: asData({ script, build, bytes: Buffer.byteLength(source), artifact, ...sourceMapReference }) }
+          return { ok: true, action: 'script_source', viewId: view.viewId, data: asData({ script: publicScript, build: publicBuild, bytes: Buffer.byteLength(source), artifact, ...sourceMapReference }) }
         }
-        return { ok: true, action: 'script_source', viewId: view.viewId, data: asData({ script, build, bytes: Buffer.byteLength(source), source, ...sourceMapReference }) }
+        return { ok: true, action: 'script_source', viewId: view.viewId, data: asData({ script: publicScript, build: publicBuild, bytes: Buffer.byteLength(source), source, ...sourceMapReference }) }
       } else if (input.action !== 'call_frames' && input.action !== 'scripts') {
         fail('INVALID_ARGS', `unknown browser_debugger action ${JSON.stringify(input.action)}`)
       }
@@ -316,3 +328,11 @@ export class BrowserRuntimeViewServices extends BrowserRuntimeFoundation {
   }
 }
 
+function redactBuildProjection(build: BuildIdentity) {
+  return {
+    ...build,
+    scriptUrls: build.scriptUrls.map(redactUrlSafe),
+    sourceMapUrls: build.sourceMapUrls.map(redactUrlSafe),
+    ...(build.publicPath === undefined ? {} : { publicPath: redactUrlSafe(build.publicPath) }),
+  }
+}

@@ -22,7 +22,11 @@ export async function openExtensionPopup(dependencies: ExtensionPopupDependencie
   if (extension.actionPopup === undefined || extension.actionPopup.trim() === '') fail('EXTENSION_POPUP_UNAVAILABLE', 'the extension does not declare an action popup')
   const base = new URL(`chrome-extension://${extension.extensionId}/`)
   const popupUrl = new URL(extension.actionPopup, base)
-  if (popupUrl.origin !== base.origin) fail('POLICY_DENIED', 'extension popup must stay inside its own extension origin')
+  // Non-special schemes (chrome-extension:, data:, file:) all report origin
+  // "null"; compare the scheme and extension host explicitly instead.
+  if (popupUrl.protocol !== 'chrome-extension:' || popupUrl.hostname !== extension.extensionId) {
+    fail('POLICY_DENIED', 'extension popup must stay inside its own extension origin')
+  }
   if (session.extensionPopup !== undefined) await session.extensionPopup.view.page.close({ runBeforeUnload: false }).catch(() => {})
   session.extensionPopup = undefined
   session.openingExtensionPopup = { extensionId: extension.extensionId, name: extension.name }

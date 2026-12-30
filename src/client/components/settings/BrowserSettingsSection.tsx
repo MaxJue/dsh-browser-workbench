@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { BrowserBindingOverview, BrowserToolChoice, Port } from '../../port.ts'
 import { BrowserGlyph } from '../common/BrowserGlyph.tsx'
+import type { BrowserTranslate } from '../../locale.ts'
 
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:9222'
 
@@ -18,6 +19,7 @@ function detectPlatform(): ClientPlatform {
 
 export interface BrowserSettingsSectionProps {
   port: Port
+  t: BrowserTranslate
 }
 
 const S: Record<string, CSSProperties> = {
@@ -27,7 +29,7 @@ const S: Record<string, CSSProperties> = {
     gap: 18,
     fontSize: 13,
     lineHeight: 1.55,
-    color: 'var(--dsh-text-primary, #1f2328)',
+    color: 'var(--dsw-alias-label-primary, #1f2328)',
   },
   header: { display: 'flex', alignItems: 'flex-start', gap: 12 },
   headerIcon: {
@@ -38,11 +40,11 @@ const S: Record<string, CSSProperties> = {
     height: 34,
     flex: 'none',
     borderRadius: 9,
-    background: 'var(--dsh-fill-tertiary, rgba(0,0,0,0.06))',
+    background: 'var(--dsw-alias-bg-layer-2, rgba(0,0,0,0.06))',
   },
   headerText: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 },
   title: { margin: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.3 },
-  subtitle: { margin: 0, color: 'var(--dsh-text-secondary, #6b7280)', fontSize: 12.5 },
+  subtitle: { margin: 0, color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: 12.5 },
   options: { display: 'flex', flexDirection: 'column', gap: 10 },
   optionIcon: {
     display: 'inline-flex',
@@ -52,12 +54,12 @@ const S: Record<string, CSSProperties> = {
     height: 32,
     flex: 'none',
     borderRadius: 8,
-    background: 'var(--dsh-fill-tertiary, rgba(0,0,0,0.06))',
+    background: 'var(--dsw-alias-bg-layer-2, rgba(0,0,0,0.06))',
     color: 'inherit',
   },
   optionBody: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 },
   optionTitle: { fontSize: 13.5, fontWeight: 600 },
-  optionDesc: { color: 'var(--dsh-text-secondary, #6b7280)', fontSize: 12.5 },
+  optionDesc: { color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: 12.5 },
   optionCheck: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -66,18 +68,18 @@ const S: Record<string, CSSProperties> = {
     height: 20,
     flex: 'none',
     borderRadius: '50%',
-    background: 'var(--dsh-text-primary, #1f2328)',
-    color: 'var(--dsh-bg-primary, #fff)',
+    background: 'var(--dsw-alias-label-primary, #1f2328)',
+    color: 'var(--dsw-alias-bg-base, #fff)',
   },
   endpoint: {
     display: 'flex',
     flexDirection: 'column',
     gap: 8,
     padding: '12px 14px',
-    border: '1px solid var(--dsh-border-tertiary, rgba(0,0,0,0.08))',
+    border: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.08))',
     borderTop: 'none',
     borderRadius: '0 0 12px 12px',
-    background: 'var(--dsh-fill-quaternary, rgba(0,0,0,0.02))',
+    background: 'var(--dsw-alias-bg-layer-1, rgba(0,0,0,0.02))',
   },
   endpointRow: { display: 'flex', alignItems: 'center', gap: 8 },
   input: {
@@ -85,21 +87,21 @@ const S: Record<string, CSSProperties> = {
     minWidth: 0,
     padding: '7px 10px',
     borderRadius: 8,
-    border: '1px solid var(--dsh-border-secondary, rgba(0,0,0,0.12))',
-    background: 'var(--dsh-bg-primary, #fff)',
+    border: '1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.12))',
+    background: 'var(--dsw-alias-bg-base, #fff)',
     color: 'inherit',
     fontFamily: 'inherit',
     fontSize: 12.5,
   },
-  hint: { margin: 0, color: 'var(--dsh-text-secondary, #6b7280)', fontSize: 12 },
+  hint: { margin: 0, color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: 12 },
   command: {
     display: 'flex',
     alignItems: 'flex-start',
     gap: 8,
     padding: '8px 10px',
     borderRadius: 8,
-    border: '1px solid var(--dsh-border-tertiary, rgba(0,0,0,0.08))',
-    background: 'var(--dsh-bg-primary, #fff)',
+    border: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.08))',
+    background: 'var(--dsw-alias-bg-base, #fff)',
   },
   commandText: {
     flex: 1,
@@ -116,16 +118,16 @@ const S: Record<string, CSSProperties> = {
     margin: 0,
     padding: '10px 12px',
     borderRadius: 10,
-    background: 'var(--dsh-fill-quaternary, rgba(0,0,0,0.04))',
-    color: 'var(--dsh-text-secondary, #6b7280)',
+    background: 'var(--dsw-alias-bg-layer-1, rgba(0,0,0,0.04))',
+    color: 'var(--dsw-alias-label-secondary, #6b7280)',
     fontSize: 12.5,
   },
-  error: { margin: 0, color: 'var(--dsh-text-danger, #d33)', fontSize: 12.5 },
+  error: { margin: 0, color: 'var(--dsw-alias-state-error-primary, #d33)', fontSize: 12.5 },
   status: {
     display: 'flex',
     flexDirection: 'column',
     margin: 0,
-    borderTop: '1px solid var(--dsh-border-tertiary, rgba(0,0,0,0.08))',
+    borderTop: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.08))',
   },
   statusRow: {
     display: 'flex',
@@ -133,18 +135,18 @@ const S: Record<string, CSSProperties> = {
     justifyContent: 'space-between',
     gap: 16,
     padding: '10px 0',
-    borderBottom: '1px solid var(--dsh-border-tertiary, rgba(0,0,0,0.08))',
+    borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.08))',
   },
-  statusKey: { color: 'var(--dsh-text-secondary, #6b7280)', fontSize: 12.5 },
+  statusKey: { color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: 12.5 },
   statusValue: { margin: 0, fontSize: 12.5, fontWeight: 500, textAlign: 'right', wordBreak: 'break-all' },
   footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  footerHint: { color: 'var(--dsh-text-secondary, #6b7280)', fontSize: 12 },
+  footerHint: { color: 'var(--dsw-alias-label-secondary, #6b7280)', fontSize: 12 },
   footerActions: { display: 'flex', alignItems: 'center', gap: 8 },
   button: {
     padding: '6px 14px',
     borderRadius: 8,
-    border: '1px solid var(--dsh-border-secondary, rgba(0,0,0,0.12))',
-    background: 'var(--dsh-bg-primary, #fff)',
+    border: '1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.12))',
+    background: 'var(--dsw-alias-bg-base, #fff)',
     color: 'inherit',
     fontSize: 12.5,
     fontFamily: 'inherit',
@@ -153,9 +155,9 @@ const S: Record<string, CSSProperties> = {
   primaryButton: {
     padding: '6px 14px',
     borderRadius: 8,
-    border: '1px solid var(--dsh-text-primary, #1f2328)',
-    background: 'var(--dsh-text-primary, #1f2328)',
-    color: 'var(--dsh-bg-primary, #fff)',
+    border: '1px solid var(--dsw-alias-label-primary, #1f2328)',
+    background: 'var(--dsw-alias-label-primary, #1f2328)',
+    color: 'var(--dsw-alias-bg-base, #fff)',
     fontSize: 12.5,
     fontFamily: 'inherit',
     cursor: 'pointer',
@@ -164,7 +166,7 @@ const S: Record<string, CSSProperties> = {
     padding: 0,
     border: 'none',
     background: 'none',
-    color: 'var(--dsh-text-secondary, #6b7280)',
+    color: 'var(--dsw-alias-label-secondary, #6b7280)',
     fontSize: 12,
     fontFamily: 'inherit',
     textDecoration: 'underline',
@@ -180,9 +182,9 @@ function optionStyle(active: boolean, enabled: boolean): CSSProperties {
     width: '100%',
     padding: '14px 16px',
     boxSizing: 'border-box',
-    border: `1px solid ${active ? 'var(--dsh-text-primary, #1f2328)' : 'var(--dsh-border-secondary, rgba(0,0,0,0.1))'}`,
+    border: `1px solid ${active ? 'var(--dsw-alias-label-primary, #1f2328)' : 'var(--dsw-alias-border-l2, rgba(0,0,0,0.1))'}`,
     borderRadius: 12,
-    background: active ? 'var(--dsh-fill-quaternary, rgba(0,0,0,0.03))' : 'var(--dsh-bg-primary, #fff)',
+    background: active ? 'var(--dsw-alias-bg-layer-1, rgba(0,0,0,0.03))' : 'var(--dsw-alias-bg-base, #fff)',
     color: 'inherit',
     fontSize: 13,
     fontFamily: 'inherit',
@@ -215,7 +217,7 @@ function CheckIcon() {
   )
 }
 
-function CopyCommand({ lines }: { lines: string[] }) {
+function CopyCommand({ lines, t }: { lines: string[]; t: BrowserTranslate }) {
   const [copied, setCopied] = useState(false)
   const copy = async (): Promise<void> => {
     const text = lines.join('\n')
@@ -238,13 +240,13 @@ function CopyCommand({ lines }: { lines: string[] }) {
     <div style={S.command}>
       <pre style={S.commandText}>{lines.join('\n')}</pre>
       <button type="button" style={S.button} onClick={() => void copy()}>
-        {copied ? '已复制' : '复制'}
+        {copied ? t('settings.copied') : t('settings.copy')}
       </button>
     </div>
   )
 }
 
-export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
+export function BrowserSettingsSection({ port, t }: BrowserSettingsSectionProps) {
   const [overview, setOverview] = useState<BrowserBindingOverview | undefined>(undefined)
   const [error, setError] = useState<string | undefined>(undefined)
   const [actionError, setActionError] = useState<string | undefined>(undefined)
@@ -286,7 +288,7 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
   if (overview === undefined) {
     return (
       <div style={S.page}>
-        {error === undefined ? '正在读取浏览器绑定…' : <p style={S.error}>{error}</p>}
+        {error === undefined ? t('settings.loading') : <p style={S.error}>{error}</p>}
       </div>
     )
   }
@@ -294,16 +296,16 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
   const configured = overview.configuredMode === 'disabled'
     ? 'off'
     : overview.providerMode === 'external' ? 'existing' : 'workbench'
-  const activeCount = overview.sessions.filter(entry => entry.snapshot.status === 'active').length
+  const activeCount = overview.activeSessionCount ?? overview.sessions.filter(entry => entry.snapshot.status === 'active').length
   const enabled = overview.configurable && !busy
   const downgraded = overview.registrationMode !== overview.configuredMode
   const effectiveLabel = overview.registrationMode === 'disabled'
-    ? '本插件已停用'
+    ? t('settings.effective.disabled')
     : overview.providerMode === 'external'
-      ? `连接现有浏览器（${overview.endpoint ?? '未设置端点'}）`
+      ? t('settings.effective.external', { endpoint: overview.endpoint ?? t('settings.endpoint.unset') })
       : overview.registrationMode === 'global'
-        ? 'DSH BrowserWorkbench（自动启动）'
-        : 'DSH BrowserWorkbench（按会话）'
+        ? t('settings.effective.automatic')
+        : t('settings.effective.perSession')
   const showEndpoint = configured === 'existing' || endpointOpen
 
   return (
@@ -313,12 +315,12 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
           <BrowserGlyph size={18} />
         </span>
         <div style={S.headerText}>
-          <h2 style={S.title}>浏览器</h2>
-          <p style={S.subtitle}>浏览器工具只归属于一套实现，所有会话共享同一份绑定。</p>
+          <h2 style={S.title}>{t('settings.title')}</h2>
+          <p style={S.subtitle}>{t('settings.subtitle')}</p>
         </div>
       </header>
 
-      <div style={S.options} role="radiogroup" aria-label="浏览器工具绑定">
+      <div style={S.options} role="radiogroup" aria-label={t('settings.bindingsAria')}>
         <div>
           <button
             type="button"
@@ -332,8 +334,8 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
               <BrowserGlyph size={18} />
             </span>
             <span style={S.optionBody}>
-              <span style={S.optionTitle}>DSH BrowserWorkbench</span>
-              <span style={S.optionDesc}>为本插件自动启动独立的 Chromium，页面、Cookie 与登录态按会话隔离。</span>
+              <span style={S.optionTitle}>{t('settings.workbench.title')}</span>
+              <span style={S.optionDesc}>{t('settings.workbench.description')}</span>
             </span>
             {configured === 'workbench' ? <CheckIcon /> : null}
           </button>
@@ -355,8 +357,8 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
               <ExternalIcon />
             </span>
             <span style={S.optionBody}>
-              <span style={S.optionTitle}>连接现有 Chrome / Edge</span>
-              <span style={S.optionDesc}>不启动新浏览器，直接连上你平时用的那个窗口，沿用它的登录态与扩展。</span>
+              <span style={S.optionTitle}>{t('settings.existing.title')}</span>
+              <span style={S.optionDesc}>{t('settings.existing.description')}</span>
             </span>
             {configured === 'existing' ? <CheckIcon /> : null}
           </button>
@@ -369,7 +371,7 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
                   value={endpoint}
                   spellCheck={false}
                   placeholder={DEFAULT_ENDPOINT}
-                  aria-label="浏览器调试端点"
+                  aria-label={t('settings.endpointAria')}
                   onChange={event => setEndpoint(event.target.value)}
                   onKeyDown={event => {
                     if (event.key === 'Enter' && enabled && endpoint.trim() !== '') void write('existing', endpoint.trim())
@@ -381,51 +383,52 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
                   disabled={!enabled || endpoint.trim() === ''}
                   onClick={() => void write('existing', endpoint.trim())}
                 >
-                  连接
+                  {t('settings.connect')}
                 </button>
               </div>
               <p style={S.hint}>
-                浏览器必须先用调试模式启动，端口与上方端点一致（示例 9222；被占用就换一个并同步改这里）。
-                启动后在那个窗口里正常登录，Agent 的浏览器调用就作用在这个窗口。
+                {t('settings.existing.hint')}
               </p>
               {platform !== 'mac' ? (
                 <>
-                  <p style={S.hint}>Windows（cmd，整行复制直接粘贴执行）：</p>
+                  <p style={S.hint}>{t('settings.windows.heading')}</p>
                   <CopyCommand
+                    t={t}
                     lines={[
                       'start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%TEMP%\\dsh-chrome"',
                     ]}
                   />
-                  <p style={S.hint}>Edge 同理（默认装在 %ProgramFiles(x86)%）：</p>
+                  <p style={S.hint}>{t('settings.edge.heading')}</p>
                   <CopyCommand
+                    t={t}
                     lines={[
                       'start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --remote-debugging-port=9222 --user-data-dir="%TEMP%\\dsh-edge"',
                     ]}
                   />
-                  <p style={S.hint}>
-                    提示找不到文件说明浏览器不在默认目录（例如只装给当前用户，或装在非系统盘）：
-                    把引号里的路径换成你的真实安装位置即可，不需要切换盘符或目录。
-                  </p>
+                  <p style={S.hint}>{t('settings.windows.pathHint')}</p>
                 </>
               ) : null}
               {platform !== 'windows' ? (
                 <>
-                  <p style={S.hint}>macOS（终端）：</p>
+                  <p style={S.hint}>{t('settings.macos.heading')}</p>
                   <CopyCommand
+                    t={t}
                     lines={[
                       'open -na "Google Chrome" --args --remote-debugging-port=9222 --user-data-dir=/tmp/dsh-chrome',
                       'open -na "Microsoft Edge" --args --remote-debugging-port=9222 --user-data-dir=/tmp/dsh-edge',
                     ]}
                   />
                   <p style={S.hint}>
-                    提示找不到应用时，换成可执行文件的完整路径：
-                    <code>/Applications/Google Chrome.app/Contents/MacOS/Google Chrome</code>。
+                    {t('settings.macos.pathHint')}
+                    <code>/Applications/Google Chrome.app/Contents/MacOS/Google Chrome</code>
+                    {t('settings.macos.pathSuffix')}
                   </p>
                 </>
               ) : null}
               <p style={S.hint}>
-                启动后访问 <code>http://127.0.0.1:9222/json/version</code> 能看到 JSON 才算成功；
-                Chrome 自带的「允许远程调试」开关不提供该接口，不要用它。
+                {t('settings.verifyLaunchPrefix')}
+                <code>http://127.0.0.1:9222/json/version</code>
+                {t('settings.verifyLaunchSuffix')}
               </p>
             </div>
           ) : null}
@@ -434,15 +437,18 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
 
       {!overview.configurable ? (
         <p style={S.note}>
-          {overview.configurableMessage ?? '绑定无法在此切换。'}
+          {overview.configurableMessage ?? t('settings.unavailable')}
           {' '}
-          可手改 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> 中 <code>- id: browser-tools</code> 的配置。
+          {t('settings.manualHint', {
+            file: '~/.dsh/profiles/desktop/cordis.patch.yml',
+            entry: '- id: browser-tools',
+          })}
         </p>
       ) : null}
 
       {downgraded ? (
         <p style={S.note}>
-          运行时实际生效为{effectiveLabel}（配置与实际不一致，可能被其他浏览器插件抢占）。
+          {t('settings.downgraded', { label: effectiveLabel })}
         </p>
       ) : null}
 
@@ -451,12 +457,14 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
 
       <dl style={S.status}>
         <div style={S.statusRow}>
-          <dt style={S.statusKey}>当前生效</dt>
+          <dt style={S.statusKey}>{t('settings.current')}</dt>
           <dd style={S.statusValue}>{effectiveLabel}</dd>
         </div>
         <div style={S.statusRow}>
-          <dt style={S.statusKey}>浏览器会话</dt>
-          <dd style={S.statusValue}>{activeCount === 0 ? '暂无' : `${activeCount} 个会话正在使用`}</dd>
+          <dt style={S.statusKey}>{t('settings.sessions')}</dt>
+          <dd style={S.statusValue}>
+            {activeCount === 0 ? t('settings.none') : t('settings.activeCount', { count: activeCount })}
+          </dd>
         </div>
       </dl>
 
@@ -467,12 +475,12 @@ export function BrowserSettingsSection({ port }: BrowserSettingsSectionProps) {
           disabled={!enabled}
           onClick={() => void write(configured === 'off' ? 'workbench' : 'off')}
         >
-          {configured === 'off' ? '恢复使用本插件' : '停用本插件，把浏览器工具让给其他插件'}
+          {configured === 'off' ? t('settings.enable') : t('settings.disable')}
         </button>
         <div style={S.footerActions}>
-          <span style={S.footerHint}>切换后立即写入配置并热重载。</span>
+          <span style={S.footerHint}>{t('settings.footerHint')}</span>
           <button type="button" style={S.button} disabled={busy} onClick={() => void reload()}>
-            刷新
+            {t('settings.refresh')}
           </button>
         </div>
       </footer>

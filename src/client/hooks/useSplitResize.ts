@@ -1,22 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrowserSplitViewInput } from '../../domain/protocol.ts'
+import type { BrowserTranslate } from '../locale.ts'
 
 export function useSplitResize(
   hostRatio = 0.5,
   splitOrientation: 'top-bottom' | 'left-right' = 'top-bottom',
   runSplitView: (input: BrowserSplitViewInput) => Promise<unknown>,
+  t: BrowserTranslate,
 ) {
   const [splitRatio, setSplitRatio] = useState(hostRatio)
   const splitContainerRef = useRef<HTMLDivElement>(null)
+  const dragCleanupRef = useRef<(() => void) | undefined>(undefined)
 
   useEffect(() => {
     setSplitRatio(hostRatio)
   }, [hostRatio])
 
+  useEffect(() => () => {
+    dragCleanupRef.current?.()
+    dragCleanupRef.current = undefined
+  }, [])
+
   const beginSplitResize = (event: React.PointerEvent<HTMLDivElement>) => {
     const container = splitContainerRef.current
     if (container === null) return
-    event.currentTarget.setPointerCapture(event.pointerId)
+    dragCleanupRef.current?.()
+    const target = event.currentTarget
+    const pointerId = event.pointerId
+    target.setPointerCapture(pointerId)
 
     const ratioAt = (pointer: PointerEvent) => {
       const rect = container.getBoundingClientRect()
@@ -28,25 +39,44 @@ export function useSplitResize(
     }
 
     const move = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return
       setSplitRatio(ratioAt(pointer))
     }
 
-    const finish = (pointer: PointerEvent) => {
-      const ratio = ratioAt(pointer)
-      setSplitRatio(ratio)
+    const cleanup = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', cancel)
+      if (target.hasPointerCapture(pointerId)) {
+        try { target.releasePointerCapture(pointerId) } catch {}
+      }
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = undefined
+    }
+
+    const finish = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return
+      cleanup()
+      const ratio = ratioAt(pointer)
+      setSplitRatio(ratio)
       void runSplitView({ action: 'ratio', ratio, notifyAgent: true })
     }
 
+    const cancel = (pointer: PointerEvent) => {
+      if (pointer.pointerId !== pointerId) return
+      cleanup()
+      setSplitRatio(hostRatio)
+    }
+
+    dragCleanupRef.current = cleanup
     window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', finish, { once: true })
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', cancel)
   }
 
   const adjustSplitByKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     let ratio = splitRatio
-    const increaseKey = splitOrientation === 'left-right' ? 'ArrowLeft' : 'ArrowUp'
-    const decreaseKey = splitOrientation === 'left-right' ? 'ArrowRight' : 'ArrowDown'
+    const increaseKey = splitOrientation === 'left-right' ? 'ArrowRight' : 'ArrowDown'
+    const decreaseKey = splitOrientation === 'left-right' ? 'ArrowLeft' : 'ArrowUp'
 
     if (event.key === increaseKey) ratio = Math.min(ratio + 0.02, 0.6)
     else if (event.key === decreaseKey) ratio = Math.max(ratio - 0.02, 0.4)
@@ -64,7 +94,7 @@ export function useSplitResize(
     onKeyDown: adjustSplitByKey,
     role: 'separator' as const,
     tabIndex: 0,
-    'aria-label': splitOrientation === 'left-right' ? '调整左右分屏比例' : '调整上下分屏比例',
+    'aria-label': splitOrientation === 'left-right' ? t('split.leftRight') : t('split.topBottom'),
     'aria-orientation': (splitOrientation === 'left-right' ? 'vertical' : 'horizontal') as 'vertical' | 'horizontal',
     'aria-valuemin': 40,
     'aria-valuemax': 60,

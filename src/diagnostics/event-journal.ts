@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { EvidenceContextIdentity } from './context-identity.ts'
+import { redactUrlSafe, redactText } from '../domain/policy.ts'
 
 export type JournalEvent = ConsoleJournalEvent | NetworkJournalEvent | ScriptJournalEvent | ActionJournalEvent
 export type JournalSeverity = 'debug' | 'info' | 'warning' | 'error'
@@ -160,21 +161,6 @@ interface ScriptInput extends JournalScope {
 function bounded(value: string | undefined, maximum: number): string | undefined {
   if (value === undefined) return undefined
   return value.slice(0, maximum)
-}
-
-function redactText(value: string): string {
-  const urlsRedacted = value.replace(/https?:\/\/[^\s)]+/g, (match) => {
-    try {
-      const url = new URL(match)
-      for (const key of url.searchParams.keys()) {
-        if (/token|key|code|auth|session|secret|password/i.test(key)) url.searchParams.set(key, '[REDACTED]')
-      }
-      return url.href
-    } catch {
-      return match
-    }
-  })
-  return urlsRedacted.replace(/((?:authorization|cookie|password|token|secret|api[_-]?key)\s*[:=]\s*)([^\s,;]+)/gi, '$1[REDACTED]')
 }
 
 function fingerprint(parts: readonly unknown[]): string {
@@ -349,8 +335,8 @@ export class EventJournal {
   }
 
   recordScript(input: ScriptInput): ScriptJournalEvent {
-    const url = bounded(input.url, 1600) ?? ''
-    const sourceMapUrl = bounded(input.sourceMapUrl, 1600)
+    const url = bounded(redactUrlSafe(input.url), 1600) ?? ''
+    const sourceMapUrl = bounded(input.sourceMapUrl === undefined ? undefined : redactUrlSafe(input.sourceMapUrl), 1600)
     return this.append(input.sessionKey, (sequence, eventId) => ({
       schemaVersion: 2,
       eventId,

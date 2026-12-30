@@ -4,21 +4,19 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { BrowserPanelView } from '../domain/protocol.ts'
 import { installAutoReveal } from './auto-reveal-watcher.ts'
 import { createPanelController } from './panel-controller.ts'
 import { createPort } from './port.ts'
-import { installSettingsNavIcon } from './settings-nav-icon.ts'
 import { BrowserGlyph } from './components/common/BrowserGlyph.tsx'
 import { BrowserPanel } from './components/panel/BrowserPanel.tsx'
 import { BrowserSettingsSection } from './components/settings/BrowserSettingsSection.tsx'
+import { BROWSER_LOCALE_NAMESPACE, en, zh, type BrowserTranslate } from './locale.ts'
 
 const BROWSER_TAB_ID = 'dsh-browser-workbench/browser'
 const BROWSER_TAB_KIND = 'dsh-browser-workbench.browser'
-/** 设置分区标题，同时用于认领导航行。 */
-const BROWSER_SECTION_LABEL = '浏览器'
-
 interface CompatibleSidebarRightTab {
   id: string
   kind: string
@@ -59,11 +57,17 @@ interface CompatibleSlotRegistry {
   inject(name: string, callback: () => (() => void) | Iterable<() => void>): () => void
 }
 
+interface CompatibleLocale {
+  bind(namespace: string): BrowserTranslate
+  register(namespace: string, dictionaries: { zh: Record<string, string>; en: Record<string, string> }): () => void
+}
+
 export type BrowserClientContext = ClientContext & {
   connection: ConnectionHandle
   sidebarRight: CompatibleSidebarRight
   sidebarRightTabs: CompatibleSidebarRightTabs
   slots: CompatibleSlotRegistry
+  locale: CompatibleLocale
 }
 
 export interface BrowserTabParams {
@@ -82,9 +86,16 @@ export const inject = [
   'sidebarRight',
   'sidebarRightTabs',
   'uiSession',
+  'uiSession:sessionStatus',
+  'locale',
 ]
 
 export function apply(ctx: BrowserClientContext): void {
+  const t = ctx.locale.bind(BROWSER_LOCALE_NAMESPACE)
+  ctx.effect(
+    () => ctx.locale.register(BROWSER_LOCALE_NAMESPACE, { zh, en }),
+    'browser scope dictionaries',
+  )
   // BrowserWorkbench 的所有面板动作共用 Connection 已认证的精确 /api/browser-tools 路由。
   const port = createPort(ctx.connection)
   const controller = createPanelController(view => ctx.sidebarRight.openTab(BROWSER_TAB_KIND, { params: { view } }))
@@ -122,14 +133,14 @@ export function apply(ctx: BrowserClientContext): void {
         id: BROWSER_TAB_ID,
         kind: BROWSER_TAB_KIND,
         priority: 'extension',
-        title: () => 'BrowserWorkbench',
+        title: () => t('brand'),
         // 输入框下方不再有入口，右侧栏「开始」页的这张卡是面板唯一的显式入口。
         guide: [
           {
             id: 'live',
             order: 20,
-            title: () => '浏览器实况',
-            description: () => '查看 Agent 正在操作的浏览器',
+            title: () => t('guide.title'),
+            description: () => t('guide.description'),
             icon: BrowserGlyph,
           },
         ],
@@ -144,6 +155,7 @@ export function apply(ctx: BrowserClientContext): void {
           {
             name: 'sidebar.right.pane.tab',
             key: BROWSER_TAB_ID,
+            locale: BROWSER_LOCALE_NAMESPACE,
             inject: () => ({ port, controller }),
           },
           BrowserPanel,
@@ -162,7 +174,8 @@ export function apply(ctx: BrowserClientContext): void {
             name: 'settings.section',
             id: 'browser',
             order: 60,
-            label: () => BROWSER_SECTION_LABEL,
+            locale: BROWSER_LOCALE_NAMESPACE,
+            label: () => t('settings.label'),
             inject: () => ({ port }),
           },
           BrowserSettingsSection,
@@ -170,9 +183,6 @@ export function apply(ctx: BrowserClientContext): void {
       ),
     'browser scope settings section',
   )
-
-  // 导航行图标由宿主按 section id 写死，这里认领自己那一行后替换成工作台图标。
-  installSettingsNavIcon(ctx, () => BROWSER_SECTION_LABEL)
 
   ctx.effect(() => () => controller.close(), 'browser scope panel cleanup')
 }

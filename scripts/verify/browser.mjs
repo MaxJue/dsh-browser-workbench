@@ -44,8 +44,12 @@ async function waitForVersion(port, timeoutMs = 20000) {
   throw new Error(`browser did not expose DevTools on port ${port}`)
 }
 
+export function findBrowserExecutable(executablePath) {
+  return executablePath ?? CANDIDATES.find(existsSync)
+}
+
 export async function launchBrowser({ executablePath, sandboxRoot, headless = true } = {}) {
-  const executable = executablePath ?? CANDIDATES.find(existsSync)
+  const executable = findBrowserExecutable(executablePath)
   if (executable === undefined) throw new Error('no Chrome/Edge executable found')
   const profileDir = resolve(sandboxRoot, `chrome-profile-${Date.now()}`)
   await mkdir(profileDir, { recursive: true })

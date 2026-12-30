@@ -28,13 +28,24 @@ export function usePointerGestures(
   onKeyDown: (event: React.KeyboardEvent<HTMLImageElement>, pane?: BrowserSplitViewPane) => void,
 ) {
   const pointerGestures = useRef(new Map<number, PointerGestureState>())
+  const runInputRef = useRef(runInput)
+  runInputRef.current = runInput
+
+  const releaseGesture = (pointerId: number) => {
+    const gesture = pointerGestures.current.get(pointerId)
+    if (gesture === undefined) return
+    if (gesture.animationFrame !== undefined) cancelAnimationFrame(gesture.animationFrame)
+    pointerGestures.current.delete(pointerId)
+    gesture.chain = gesture.chain.then(async () => {
+      if (!(await gesture.pressed)) return undefined
+      return runInputRef.current({ action: 'mouse_up', ...gesture.last, ...gesture.identity })
+    }).catch(() => {})
+  }
 
   useEffect(() => {
     const gestures = pointerGestures.current
     return () => {
-      for (const gesture of gestures.values()) {
-        if (gesture.animationFrame !== undefined) cancelAnimationFrame(gesture.animationFrame)
-      }
+      for (const pointerId of [...gestures.keys()]) releaseGesture(pointerId)
       gestures.clear()
     }
   }, [])
@@ -120,15 +131,10 @@ export function usePointerGestures(
       })
     },
     onPointerCancel: (event: React.PointerEvent<HTMLImageElement>) => {
-      const gesture = pointerGestures.current.get(event.pointerId)
-      if (gesture === undefined) return
-      if (gesture.animationFrame !== undefined) cancelAnimationFrame(gesture.animationFrame)
-      pointerGestures.current.delete(event.pointerId)
-
-      gesture.chain = gesture.chain.then(async () => {
-        if (!(await gesture.pressed)) return undefined
-        return runInput({ action: 'mouse_up', ...gesture.last, ...gesture.identity })
-      })
+      releaseGesture(event.pointerId)
+    },
+    onLostPointerCapture: (event: React.PointerEvent<HTMLImageElement>) => {
+      releaseGesture(event.pointerId)
     },
     onContextMenu: (event: React.MouseEvent<HTMLImageElement>) => {
       event.preventDefault()

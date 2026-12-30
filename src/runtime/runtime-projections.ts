@@ -1,4 +1,5 @@
 import type { SessionState, ViewState } from '../domain/types.ts'
+import { redactUrlSafe } from '../domain/policy.ts'
 
 export function visualCaptureState(session: SessionState) {
   const states = [...session.views.values()].map(view => view.cdp).filter((state): state is NonNullable<ViewState['cdp']> => state !== undefined)
@@ -16,9 +17,18 @@ export function debuggerState(view: ViewState) {
     attached: state?.debuggerEnabled ?? false,
     paused: state?.paused ?? false,
     ...(state?.reason === undefined ? {} : { reason: state.reason }),
-    callFrames: state?.callFrames ?? [],
-    scripts: [...(state?.scripts.values() ?? [])].filter(item => item.url !== '').slice(-500),
-    breakpoints: [...(state?.breakpoints.values() ?? [])],
+    callFrames: (state?.callFrames ?? []).map(frame => ({
+      ...frame,
+      ...(typeof frame.url === 'string' ? { url: redactUrlSafe(frame.url) } : {}),
+    })),
+    scripts: [...(state?.scripts.values() ?? [])]
+      .filter(item => item.url !== '')
+      .slice(-500)
+      .map(item => ({ ...item, ...(typeof item.url === 'string' ? { url: redactUrlSafe(item.url) } : {}) })),
+    breakpoints: [...(state?.breakpoints.values() ?? [])].map(item => ({
+      ...item,
+      ...(typeof item.url === 'string' ? { url: redactUrlSafe(item.url) } : {}),
+    })),
   }
 }
 

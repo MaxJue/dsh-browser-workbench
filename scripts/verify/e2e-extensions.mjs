@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { BrowserRuntime } from '../../src/runtime/runtime.ts'
+import { BrowserRuntimePanelActions as BrowserRuntime } from '../../src/runtime/runtime-panel-actions.ts'
 import { resolveConfig } from '../../src/domain/policy.ts'
 import { launchBrowser } from './browser.mjs'
 

@@ -2,6 +2,24 @@ import type { BrowserContext } from 'playwright-core'
 import { fail } from '../domain/errors.ts'
 import type { SessionState } from '../domain/types.ts'
 
+/** Put a session back into a retryable disconnected state after a failed switch or restart. */
+export function resetSessionProvider(session: SessionState): void {
+  session.providerBinding = { kind: 'disconnected' }
+  session.provider = 'disconnected'
+  session.providerEndpoint = undefined
+  session.providerBrowser = undefined
+  session.persistentProfile = undefined
+  session.loadedExtensions = []
+  session.loadedExtensionIds = new Set()
+  session.openingExtensionPopup = undefined
+  session.extensionPopup = undefined
+  session.activeViewId = ''
+  session.splitView.enabled = false
+  session.splitView.topViewId = undefined
+  session.splitView.bottomViewId = undefined
+  session.splitView.changedAt = Date.now()
+}
+
 export function providerState(session: SessionState) {
   return {
     active: session.provider,

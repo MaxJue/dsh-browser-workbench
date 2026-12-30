@@ -80,6 +80,11 @@ export async function profileRecordAction(input: BrowserProfileInput, dependenci
       session.playwrightTraceViewId = undefined
       const data = await readFile(path)
       return saveProfileArtifact(dependencies, 'playwright-trace', `playwright-trace-${view.viewId}.zip`, data)
+    } catch (error) {
+      // A failed stop must not leave the Session permanently stuck on an
+      // active Playwright trace marker.
+      session.playwrightTraceViewId = undefined
+      throw error
     } finally {
       await rm(path, { force: true })
     }
@@ -87,14 +92,23 @@ export async function profileRecordAction(input: BrowserProfileInput, dependenci
   if (input.action === 'trace_stop') {
     if (!state.profile.traceActive) fail('PROFILE_NOT_ACTIVE', 'trace is not active for this view')
     state.profile.traceCompletion = new Promise(resolve => { state.profile.resolveTrace = resolve })
-    await client.send('Tracing.end')
-    const completion = await Promise.race([
-      state.profile.traceCompletion,
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('trace completion timed out')), 30000)),
-    ])
+    let completion: Record<string, unknown>
+    try {
+      await client.send('Tracing.end')
+      completion = await Promise.race([
+        state.profile.traceCompletion,
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('trace completion timed out')), 30000)),
+      ])
+    } catch (error) {
+      state.profile.traceActive = false
+      state.profile.traceCompletion = undefined
+      state.profile.resolveTrace = undefined
+      throw error
+    }
     const stream = string(completion.stream)
     state.profile.traceActive = false
     state.profile.traceCompletion = undefined
+    state.profile.resolveTrace = undefined
     if (stream === '') fail('PROFILE_FAILED', 'trace completed without a data stream')
     const chunks = await readCdpStream(state, stream, dependencies.maxArtifactBytes)
     const artifact = await dependencies.artifacts.saveChunks(session.key, 'trace', `trace-${view.viewId}.json`, chunks)
@@ -117,9 +131,15 @@ export async function profileRecordAction(input: BrowserProfileInput, dependenci
   if (input.action === 'coverage_start') {
     if (state.profile.jsCoverageActive || state.profile.cssCoverageActive) fail('PROFILE_ALREADY_ACTIVE', 'coverage is already active for this view')
     await view.page.coverage.startJSCoverage({ resetOnNavigation: false, reportAnonymousScripts: true })
-    await view.page.coverage.startCSSCoverage({ resetOnNavigation: false })
     state.profile.jsCoverageActive = true
-    state.profile.cssCoverageActive = true
+    try {
+      await view.page.coverage.startCSSCoverage({ resetOnNavigation: false })
+      state.profile.cssCoverageActive = true
+    } catch (error) {
+      await view.page.coverage.stopJSCoverage().catch(() => {})
+      state.profile.jsCoverageActive = false
+      throw error
+    }
     return { ok: true, action: 'coverage_start', viewId: view.viewId, data: asData({ active: true }) }
   }
   if (input.action === 'coverage_stop') {

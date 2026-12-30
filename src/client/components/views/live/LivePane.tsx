@@ -2,6 +2,8 @@ import css from '../../../panel.module.css'
 import type { BrowserDiagnosticPanelSnapshot, BrowserLivePaneSnapshot, BrowserSplitViewPane } from '../../../../domain/protocol.ts'
 import { DiagnosticOverlay } from './DiagnosticOverlay.tsx'
 import type { usePointerGestures } from '../../../hooks/usePointerGestures.ts'
+import { useNativeWheel } from '../../../hooks/useNativeWheel.ts'
+import type { BrowserTranslate } from '../../../locale.ts'
 
 type LivePointerHandlers = ReturnType<typeof usePointerGestures>['livePointerHandlers']
 
@@ -16,8 +18,9 @@ export interface LivePaneProps {
   onFocusPane: () => void
   onDragStart: (event: React.DragEvent<HTMLImageElement>) => void
   onDragEnd: () => void
-  onWheel: (event: React.WheelEvent<HTMLImageElement>) => void
+  onWheel: (event: WheelEvent) => void
   pointerHandlers: LivePointerHandlers
+  t: BrowserTranslate
 }
 
 export function LivePane({
@@ -33,21 +36,23 @@ export function LivePane({
   onDragEnd,
   onWheel,
   pointerHandlers,
+  t,
 }: LivePaneProps) {
   const fullLabel =
     orientation === 'left-right'
       ? pane === 'top'
-        ? '左侧网页'
-        : '右侧网页'
+        ? t('pane.left')
+        : t('pane.right')
       : pane === 'top'
-        ? '上方网页'
-        : '下方网页'
+        ? t('pane.top')
+        : t('pane.bottom')
+  useNativeWheel(imageRef, onWheel, paneState?.frame !== undefined)
 
   return (
     <div
       className={css.livePane}
       data-focused={paneState?.focused || undefined}
-      aria-label={`${fullLabel}${paneState?.focused ? '，当前焦点' : '，点击画面切换焦点'}`}
+      aria-label={`${fullLabel}${paneState?.focused ? t('pane.focusCurrent') : t('pane.focusHint')}`}
     >
       <div
         ref={canvasRef}
@@ -57,19 +62,18 @@ export function LivePane({
         }}
       >
         {paneState?.frame === undefined ? (
-          <div className={css.empty}>等待{fullLabel}实况帧</div>
+          <div className={css.empty}>{t('pane.waiting', { name: fullLabel })}</div>
         ) : (
           <img
             ref={imageRef}
             className={css.live}
             src={`data:${paneState.frame.mediaType};base64,${paneState.frame.data}`}
-            alt={`${fullLabel}实况`}
+            alt={t('pane.alt', { name: fullLabel })}
             draggable={shareDragArmed}
             data-share-drag={shareDragArmed || undefined}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
             {...pointerHandlers(pane)}
-            onWheel={onWheel}
           />
         )}
         {paneState?.frame === undefined || paneState.viewId === undefined ? null : (

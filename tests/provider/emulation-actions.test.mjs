@@ -11,6 +11,7 @@ function setup() {
   }
   const view = {
     viewId: 'view-1',
+    page: { evaluate: async () => 'test-user-agent' },
     viewport: {
       width: 800,
       height: 600,
@@ -104,6 +105,6 @@ test('reset restores standard viewport and tolerates unavailable CDP resets', as
   assert.equal(session.liveView.fixedWidth, STANDARD_VIEWPORT.width)
   assert.equal(session.liveView.fixedHeight, STANDARD_VIEWPORT.height)
   assert.equal(state.latestFrame, undefined)
-  assert.equal(sent.length, 5)
+  assert.equal(sent.length, 6)
+  assert.equal(sent.some(item => item[0] === 'Emulation.setTouchEmulationEnabled' && item[1].enabled === false), true)
 })
-

@@ -1,4 +1,4 @@
-import { mkdir, rm, stat } from 'node:fs/promises'
+import { mkdir, realpath, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { abortReason, fail, requireActive } from '../domain/errors.ts'
 import { assertUploadPath, assertUrlAllowed } from '../domain/policy.ts'
@@ -105,7 +105,7 @@ export class BrowserRuntimeToolActions extends BrowserRuntimeCore {
         }
         fail('NAVIGATION_FAILED', `failed to navigate to ${url.origin}`, error)
       }
-      assertUrlAllowed(this.config, view.page.url())
+      await this.verifyViewUrl(view)
       await this.applyLiveViewport(session, view)
       return { ok: true, action: 'navigate', viewId: view.viewId, data: asData({ url: view.page.url(), title: await view.page.title() }) }
     })
@@ -118,7 +118,7 @@ export class BrowserRuntimeToolActions extends BrowserRuntimeCore {
       if (blocked !== undefined) return blocked
       const before = view.page.url()
       await awaitBackNavigation(view.page, before, view.page.goBack({ waitUntil: 'domcontentloaded', timeout: input.timeoutMs ?? 30000 }))
-      if (view.page.url() !== 'about:blank') assertUrlAllowed(this.config, view.page.url())
+      await this.verifyViewUrl(view)
       await this.applyLiveViewport(session, view)
       return { ok: true, action: 'navigate_back', viewId: view.viewId, data: asData({ url: view.page.url(), title: await view.page.title() }) }
     })
@@ -234,9 +234,11 @@ export class BrowserRuntimeToolActions extends BrowserRuntimeCore {
           resultData = { changed: changeSignals.url || changeSignals.document || changeSignals.dom, changeSignals }
         } else if (input.action === 'type') {
           if (handle === undefined) fail('INVALID_ARGS', 'browser_type requires ref; take a browser_snapshot first')
-          if (input.clear ?? true) await this.runOnPage(session, view, signal, handle.fill('', { timeout }))
+          const clear = input.clear ?? true
+          if (clear) await this.runOnPage(session, view, signal, handle.fill('', { timeout }))
           if (input.slowly === true) await this.runOnPage(session, view, signal, handle.type(input.text ?? '', { delay: 35, timeout }))
-          else await this.runOnPage(session, view, signal, handle.fill(input.text ?? '', { timeout }))
+          else if (clear) await this.runOnPage(session, view, signal, handle.fill(input.text ?? '', { timeout }))
+          else await this.runOnPage(session, view, signal, handle.type(input.text ?? '', { timeout }))
           if (input.submit === true) await this.runOnPage(session, view, signal, handle.press('Enter', { timeout }))
         } else if (input.action === 'hover') {
           if (handle === undefined) fail('INVALID_ARGS', 'browser_hover requires ref; take a browser_snapshot first')
@@ -420,10 +422,15 @@ export class BrowserRuntimeToolActions extends BrowserRuntimeCore {
       const blocked = this.modelWriteBlocked(session, view, 'upload_file')
       if (blocked !== undefined) return blocked
       const filePath = assertUploadPath(this.config, input.filePath)
-      const info = await stat(filePath)
+      const realRoots = await Promise.all(this.config.uploadRoots.map(root => realpath(root).catch(() => root)))
+      const realFilePath = await realpath(filePath).catch(() => filePath)
+      // resolve() is lexical only; re-check the resolved path so a symlink
+      // inside an allowed root cannot reach a file outside it.
+      assertUploadPath({ ...this.config, uploadRoots: realRoots }, realFilePath)
+      const info = await stat(realFilePath)
       if (!info.isFile() || info.size > this.config.maxUploadBytes) fail('POLICY_DENIED', 'upload file is invalid or exceeds the configured size limit')
-      await this.ref(view, input.ref).setInputFiles(filePath)
-      return { ok: true, action: 'upload_file', viewId: view.viewId, data: asData({ name: basename(filePath), bytes: info.size }) }
+      await this.ref(view, input.ref).setInputFiles(realFilePath)
+      return { ok: true, action: 'upload_file', viewId: view.viewId, data: asData({ name: basename(realFilePath), bytes: info.size }) }
     })
   }
 
@@ -518,4 +525,3 @@ export class BrowserRuntimeToolActions extends BrowserRuntimeCore {
     })
   }
 }
-

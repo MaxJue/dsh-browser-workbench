@@ -180,7 +180,7 @@ export class BrowserControllerStore {
   }
 
   private classifyConflicts(agent: Agent): { conflictingTools: string[]; shadowedTools: string[]; restrictedTools: string[] } {
-    const visibleNames = this.options.ctx.tools.schemas(agent).map(schema => schema.name)
+    const visibleNames = this.options.ctx.tools.getAll(agent).map(definition => definition.name)
     const excluded = new Set(this.options.config.excludeTools)
     const included = new Set(this.options.config.includeTools)
     const conflictingTools = visibleNames.filter(name => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defaultAttempts, resolvePlatformArchive } from '../../src/provider/chromium-manager.ts'
+import { readFile } from 'node:fs/promises'
+import { defaultAttempts, knownArchiveIntegrity, resolvePlatformArchive } from '../../src/provider/chromium-manager.ts'
 
 const descriptor = {
   revision: '1248',
@@ -58,4 +59,15 @@ test('resolvePlatformArchive resolves win64, mac and linux targets', () => {
 
   assert.throws(() => resolvePlatformArchive('darwin', 'ia32'), /managed Chromium installation is not supported/)
   assert.throws(() => resolvePlatformArchive('freebsd', 'x64'), /managed Chromium installation is not supported/)
+})
+
+test('verified Chromium metadata covers the installed playwright-core browser version', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../../node_modules/playwright-core/browsers.json', import.meta.url), 'utf8'))
+  const chromium = manifest.browsers.find(browser => browser.name === 'chromium')
+  assert.equal(typeof chromium?.browserVersion, 'string')
+  for (const platform of ['win64', 'mac-arm64', 'mac-x64', 'linux64']) {
+    const integrity = knownArchiveIntegrity(chromium.browserVersion, platform)
+    assert.equal(typeof integrity?.bytes, 'number', `${chromium.browserVersion}/${platform}`)
+    assert.match(integrity?.md5 ?? '', /^[0-9a-f]{32}$/)
+  }
 })

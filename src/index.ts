@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import { resolveConfig } from './domain/policy.ts'
 import { BrowserControllerStore } from './controller/browser-controller.ts'
-import { BrowserRuntime } from './runtime/runtime.ts'
+import { BrowserRuntimePanelActions as BrowserRuntime } from './runtime/runtime-panel-actions.ts'
 import type { Config as BrowserConfig } from './domain/types.ts'
 import { defineBrowserTools, registerToolDefinitions } from './application/browser-tools.ts'
 import { bindBrowserSafetyPolicy } from './application/security-policy.ts'
@@ -47,7 +47,7 @@ export function apply(ctx: Context, config: BrowserConfig): void {
     subagentInteractive: resolved.subagentInteractive,
   })
 
-  const existingBrowserTools = ctx.tools.schemas()
+  const existingBrowserTools = ctx.tools.getAll()
     .map(definition => definition.name)
     .filter(toolName => toolName.startsWith('browser_'))
   if (effectiveToolRegistrationMode === 'global' && existingBrowserTools.length > 0) {
@@ -68,6 +68,9 @@ export function apply(ctx: Context, config: BrowserConfig): void {
       releaseRuntime: (sessionId, sessionCreatedAt) => runtime.disposeSession({ sessionId, sessionCreatedAt }),
       isOwnedTool: toolName => definitions.some(definition => definition.name === toolName),
     })
+    // Agent-scoped tools/listeners below belong to agent.ctx; disposing the
+    // plugin does not remove them, so the controller must tear them down here.
+    ctx.effect(() => () => controller?.dispose(), 'browser controller dispose')
     // Runtime 只通过只读 resolver 获取当前 Session 的控制器代际，不反向持有 Store。
     // 未激活 Session 返回 undefined，防止 other 模式生成被误标为本插件所有的 L3 证据。
     runtime.setControllerIdentityResolver(sessionId => controller?.identity(sessionId))

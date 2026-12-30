@@ -4,7 +4,7 @@
 > **制定日期**: 2026-10-23  
 > **更新日期**: 2026-10-24  
 > **覆盖范围**: 全项目工程目录规划、Client 端 React 19 / Hooks 模块化重构、Domain 领域驱动分层架构落地  
-> **当前状态**: ✅ 全项目模块化重构完成并通过全部验证（Typecheck 0 错误、178 项单元测试 100% 通过、Bundle 构建成功）
+> **当前状态**: ✅ 全项目模块化重构完成并通过全部验证（Typecheck 0 错误、202 项单元测试 100% 通过、Bundle 构建成功）
 
 ---
 
@@ -47,7 +47,7 @@ graph TD
   * 用户交互与轨迹（3个文件：`input-actions.ts`、`user-input-actions.ts`、`input-observation.ts`）；
   * 会话与标签排队（3个文件：`session-tabs.ts`、`session-queue.ts`、`session-key.ts`）；
   * Chrome 扩展（3个文件：`crx.ts`、`extension-state.ts`、`extension-popup.ts`）；
-  * 核心基类与 Mixin（8个文件：`runtime.ts`、`runtime-core.ts`、`runtime-core-services.ts`、`runtime-core-foundation.ts`、`runtime-actions.ts`、`runtime-panel-actions.ts`、`runtime-tool-actions.ts`、`runtime-projections.ts`）。
+* 核心基类与 Mixin（6个文件：`runtime-core.ts`、`runtime-core-services.ts`、`runtime-core-foundation.ts`、`runtime-panel-actions.ts`、`runtime-tool-actions.ts`、`runtime-projections.ts`）。
 * **开发者体验灾难**：目录没有任何分类，查找文件必须通篇滚动，新人难以理清模块依赖与调用边界。
 
 ### 1.3 诊断 Diagnostics 端的痛点
@@ -162,11 +162,9 @@ dsh-browser-workbench/
 │   ├── runtime/                         # 【浏览器运行时层】从 55 个平铺文件解耦为 8 大子域
 │   │   ├── index.ts                     # 统一门面导出（BrowserRuntime）
 │   │   ├── core/                        # 核心框架与 Mixin 继承链
-│   │   │   ├── runtime.ts               # 对外整合门面
 │   │   │   ├── runtime-core.ts          # 核心基类
 │   │   │   ├── runtime-core-services.ts # 运行时服务注入
 │   │   │   ├── runtime-core-foundation.ts# 基础结构
-│   │   │   ├── runtime-actions.ts       # 动作派发
 │   │   │   ├── runtime-panel-actions.ts # 面板 RPC 动作实现
 │   │   │   ├── runtime-tool-actions.ts  # Agent 工具动作实现
 │   │   │   └── runtime-projections.ts   # 状态投影生成
@@ -371,7 +369,7 @@ flowchart TD
 
 | 子目录名称 | 负责领域 | 归纳的原文件清单 |
 | :--- | :--- | :--- |
-| **`core/`** | 运行时基类与 Mixin 链 | `runtime.ts`, `runtime-core.ts`, `runtime-core-services.ts`, `runtime-core-foundation.ts`, `runtime-actions.ts`, `runtime-panel-actions.ts`, `runtime-tool-actions.ts`, `runtime-projections.ts` |
+| **`core/`** | 运行时基类与 Mixin 链 | `runtime-core.ts`, `runtime-core-services.ts`, `runtime-core-foundation.ts`, `runtime-panel-actions.ts`, `runtime-tool-actions.ts`, `runtime-projections.ts` |
 | **`cdp/`** | CDP 底层连接与协议事件 | `cdp-session.ts`, `cdp-state.ts`, `cdp-raw.ts`, `cdp-debugger-events.ts`, `cdp-fetch-events.ts`, `cdp-profile-events.ts`, `cdp-screencast-events.ts`, `cdp-script-events.ts` |
 | **`view/`** | 视口、双页分屏与画面同步 | `viewport.ts`, `view-layout.ts`, `view-state.ts`, `view-access.ts`, `view-refs.ts`, `live-viewport.ts`, `live-view-state.ts`, `live-view-actions.ts`, `adaptive-viewport.ts`, `split-view-actions.ts`, `screencast.ts`, `screencast-sync.ts` |
 | **`input/`** | 输入模拟与敏感度追踪 | `input-actions.ts`, `user-input-actions.ts`, `input-observation.ts` |
@@ -609,5 +607,5 @@ src/
 
 ### 7.4 全链路质量与构建验证
 1. **类型检查**：`npm run typecheck` (`tsc --noEmit -p tsconfig.json`) -> **0 错误**。
-2. **自动化测试**：`npm test` (`node --experimental-strip-types --test tests/**/*.test.mjs`) -> **178 项测试全部通过（Pass 178, Fail 0）**。
+2. **自动化测试**：`npm test` (`node --experimental-strip-types --test tests/**/*.test.mjs`) -> **202 项测试全部通过（Pass 202, Fail 0）**。
 3. **打包构建**：`npm run build` (`tsdown`) -> **成功生成** `lib/client.js` (CJS 浏览器包) 与 `lib/index.mjs` (ESM 核心运行时)。

@@ -6,6 +6,8 @@ import { DiagnosticOverlay } from './DiagnosticOverlay.tsx'
 import { SplitDivider } from '../../common/SplitDivider.tsx'
 import type { usePointerGestures } from '../../../hooks/usePointerGestures.ts'
 import type { useImeProxy } from '../../../hooks/useImeProxy.ts'
+import { useNativeWheel } from '../../../hooks/useNativeWheel.ts'
+import type { BrowserTranslate } from '../../../locale.ts'
 
 type LivePointerHandlers = ReturnType<typeof usePointerGestures>['livePointerHandlers']
 type ImeProxyHandlers = ReturnType<typeof useImeProxy>['imeProxyHandlers']
@@ -26,7 +28,7 @@ export interface LiveViewProps {
   imeProxyRef: React.RefObject<HTMLTextAreaElement | null>
   imeProxyHandlers: ImeProxyHandlers
   pointerHandlers: LivePointerHandlers
-  onWheel: (event: React.WheelEvent<HTMLImageElement>, pane?: BrowserSplitViewPane) => void
+  onWheel: (event: WheelEvent, pane?: BrowserSplitViewPane) => void
   dividerProps: {
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
     onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
@@ -42,6 +44,7 @@ export interface LiveViewProps {
   onResetSplitRatio: () => void
   onToggleShareDrag: () => void
   onClosePanel: () => void
+  t: BrowserTranslate
 }
 
 export function LiveView({
@@ -73,9 +76,11 @@ export function LiveView({
   onResetSplitRatio,
   onToggleShareDrag,
   onClosePanel,
+  t,
 }: LiveViewProps) {
   const paneSnapshot = (pane: BrowserSplitViewPane) =>
     snapshot.splitView?.panes?.find(item => item.pane === pane)
+  useNativeWheel(liveRef, event => onWheel(event), snapshot.frame !== undefined)
 
   return (
     <div ref={livePanelRef} className={css.livePanel}>
@@ -83,7 +88,7 @@ export function LiveView({
       <textarea
         ref={imeProxyRef}
         className={css.imeProxy}
-        aria-label="浏览器输入法代理"
+        aria-label={t('live.imeProxyAria')}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
@@ -102,6 +107,7 @@ export function LiveView({
         onResetSplitRatio={onResetSplitRatio}
         onToggleShareDrag={onToggleShareDrag}
         onClosePanel={onClosePanel}
+        t={t}
       />
 
       {snapshot.splitView?.enabled ? (
@@ -128,12 +134,14 @@ export function LiveView({
             onDragEnd={onDragEnd}
             onWheel={event => onWheel(event, 'top')}
             pointerHandlers={pointerHandlers}
+            t={t}
           />
           <SplitDivider
             orientation={splitOrientation}
             splitRatio={splitRatio}
             onPointerDown={dividerProps.onPointerDown}
             onKeyDown={dividerProps.onKeyDown}
+            t={t}
           />
           <LivePane
             pane="bottom"
@@ -148,24 +156,24 @@ export function LiveView({
             onDragEnd={onDragEnd}
             onWheel={event => onWheel(event, 'bottom')}
             pointerHandlers={pointerHandlers}
+            t={t}
           />
         </div>
       ) : (
         <div ref={liveCanvasRef} className={css.liveCanvas}>
           {snapshot.frame === undefined ? (
-            <div className={css.empty}>等待浏览器实况帧</div>
+            <div className={css.empty}>{t('live.empty')}</div>
           ) : (
             <img
               ref={liveRef}
               className={css.live}
               src={`data:${snapshot.frame.mediaType};base64,${snapshot.frame.data}`}
-              alt="浏览器实况"
+              alt={t('live.alt')}
               draggable={shareDragArmed}
               data-share-drag={shareDragArmed || undefined}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               {...pointerHandlers()}
-              onWheel={onWheel}
             />
           )}
           {snapshot.frame === undefined || snapshot.activeViewId === undefined ? null : (
@@ -177,7 +185,7 @@ export function LiveView({
           )}
           {snapshot.diagnostic?.recorder.deepVisible && (
             <div className={css.deepRecordingBanner} role="status">
-              当前记录中 · Deep Recording · 可在实况控制中暂停或停止
+              {t('live.deepRecording')}
             </div>
           )}
         </div>

@@ -30,7 +30,7 @@ import {
   render as renderOutput,
   verificationGuidance,
 } from './tool-metadata.ts'
-import type { BrowserRuntime } from '../runtime/runtime.ts'
+import type { BrowserRuntimePanelActions as BrowserRuntime } from '../runtime/runtime-panel-actions.ts'
 
 function render(_args: unknown, value: ToolOutput) {
   return renderOutput(_args, value)
@@ -210,7 +210,7 @@ export function defineBrowserTools(runtime: BrowserRuntime): ToolDefinition[] {
 
   tool(definitions, {
     name: 'browser_debugger',
-    description: 'Control the active browser tab JavaScript debugger. Use attach first; call_frames and scope_variables are read-only. Pause, resume, stepping, breakpoint changes, and detach require approval.',
+    description: 'Control the active browser tab JavaScript debugger. Use attach first; call_frames and scripts are read-only. Pause, resume, stepping, breakpoint changes, detach, source access, and scope variables require approval.',
     parameters: {
       action: { type: 'string', enum: debuggerActions, required: true },
       viewId: { type: 'string' },
@@ -280,7 +280,7 @@ export function defineBrowserTools(runtime: BrowserRuntime): ToolDefinition[] {
 
   tool(definitions, {
     name: 'browser_profile',
-    description: 'Capture bounded trace, CPU, coverage, heap snapshot, and heap sampling artifacts for the selected tab. Large results are stored in the plugin-managed artifact store. artifacts only lists metadata; artifact_read is size-limited and requires approval.',
+    description: 'Capture bounded trace, CPU, coverage, heap snapshot, and heap sampling artifacts for the selected tab. Large results are stored in the plugin-managed artifact store. artifacts only lists metadata; artifact_read is approval-gated, bounded by the output limit, and returns UTF-8 text or base64.',
     parameters: {
       action: { type: 'string', enum: profileActions, required: true },
       viewId: { type: 'string' },
@@ -384,4 +384,3 @@ export function defineBrowserTools(runtime: BrowserRuntime): ToolDefinition[] {
 
   return definitions
 }
-

@@ -92,3 +92,19 @@ test('close targets one session or all mounted sessions', () => {
   assert.deepEqual(closed, ['a', 'b'])
 })
 
+test('multiple mounted tabs in one session stay open until the last detaches', () => {
+  const opened = []
+  const controller = createPanelController(view => opened.push(view))
+  const detachA = controller.attach('session-a', 'tab-a', () => {}, view => opened.push(`a:${view}`))
+  const detachB = controller.attach('session-a', 'tab-b', () => {}, view => opened.push(`b:${view}`))
+  assert.deepEqual(controller.getSnapshot('session-a'), { open: true, view: undefined })
+  controller.open('session-a', 'live')
+  assert.deepEqual(opened, ['b:live'])
+
+  detachA()
+  assert.deepEqual(controller.getSnapshot('session-a'), { open: true, view: undefined })
+  controller.open('session-a', 'diagnostic')
+  assert.deepEqual(opened, ['b:live', 'b:diagnostic'])
+  detachB()
+  assert.deepEqual(controller.getSnapshot('session-a'), { open: false })
+})

@@ -1,9 +1,10 @@
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm/types'
 
 const SOURCE_KIND = 'dsh-browser-workbench'
 
 /** BrowserWorkbench 在 DSH 会话中注入的可持久化通知来源。 */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-browser-workbench': {
       kind: typeof SOURCE_KIND

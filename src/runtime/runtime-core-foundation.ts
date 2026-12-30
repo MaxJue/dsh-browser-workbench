@@ -2,13 +2,13 @@ import { chromium } from 'playwright-core'
 import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { BrowserContext, ElementHandle, Page, Request } from 'playwright-core'
 import { fail } from '../domain/errors.ts'
-import { assertCdpEndpoint } from '../domain/policy.ts'
+import { assertCdpEndpoint, assertUrlAllowed } from '../domain/policy.ts'
 import { connectExternalCdp } from '../provider/external-cdp.ts'
 import type { Identity, ResolvedConfig, RuntimeState, SessionState, ToolOutput, ViewState } from '../domain/types.ts'
 import type { BrowserSplitViewPane } from '../domain/protocol.ts'
 import { ArtifactStore } from '../provider/artifact-store.ts'
 import { ChromiumManager } from '../provider/chromium-manager.ts'
-import { sessionContext } from '../provider/provider.ts'
+import { resetSessionProvider, sessionContext } from '../provider/provider.ts'
 import { releaseHandles, releaseViewRefs } from '../view/view-refs.ts'
 import { createViewState } from '../view/view-state.ts'
 import { splitPaneForView, splitPaneView } from '../view/view-layout.ts'
@@ -138,6 +138,10 @@ export abstract class BrowserRuntimeFoundation {
 
   protected sessionContext(session: SessionState): BrowserContext {
     return sessionContext(session, this.state.sharedPersistent.context)
+  }
+
+  protected resetSessionProvider(session: SessionState): void {
+    resetSessionProvider(session)
   }
 
   protected async queueSharedContext<T>(operation: () => Promise<T>): Promise<T> {
@@ -652,6 +656,25 @@ export abstract class BrowserRuntimeFoundation {
     return state
   }
 
+  /**
+   * A navigation can redirect outside the configured allow-list after the
+   * request started. Blank such a page before returning so later tools cannot
+   * keep reading content from a disallowed origin.
+   */
+  protected async verifyViewUrl(view: ViewState): Promise<void> {
+    if (view.kind !== 'page') return
+    const current = view.page.url()
+    if (current === '' || current === 'about:blank') return
+    try {
+      assertUrlAllowed(this.config, current)
+    } catch (error) {
+      if (!view.page.isClosed()) {
+        await view.page.goto('about:blank', { waitUntil: 'domcontentloaded', timeout: 5000 }).catch(() => {})
+      }
+      throw error
+    }
+  }
+
   protected pausedRequests(view: ViewState) {
     return projectPausedRequests(view)
   }
@@ -660,4 +683,3 @@ export abstract class BrowserRuntimeFoundation {
     await releasePausedRequests(view)
   }
 }
-

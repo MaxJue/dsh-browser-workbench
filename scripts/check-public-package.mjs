@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const packageName = 'dsh-browser-workbench'
-const expectedVersion = '1.0.0-rc9'
+const expectedVersion = '1.0.0-rc11'
 const expectedFiles = [
   'LICENSE',
   'PUBLISHING.md',
@@ -23,11 +23,14 @@ const expectedFiles = [
   'assets/browser-workbench-panel.png',
   'assets/browser-workbench-settings-existing.png',
   'assets/browser-workbench-settings.png',
+  'icon.svg',
   'cordis.patch.yml',
   'lib/client.js',
   'lib/client.js.map',
   'lib/index.d.mts',
   'lib/index.mjs',
+  'locale/en.json',
+  'locale/zh.json',
   'package.json',
 ].sort()
 

@@ -1,4 +1,5 @@
 import css from '../../panel.module.css'
+import type { BrowserTranslate } from '../../locale.ts'
 
 export interface NavigationBarProps {
   activeViewId?: string
@@ -8,6 +9,9 @@ export interface NavigationBarProps {
   onBack: () => void
   onForward: () => void
   onReload: () => void
+  onAddressFocus?: () => void
+  onAddressBlur?: () => void
+  t: BrowserTranslate
 }
 
 export function NavigationBar({
@@ -18,6 +22,9 @@ export function NavigationBar({
   onBack,
   onForward,
   onReload,
+  onAddressFocus,
+  onAddressBlur,
+  t,
 }: NavigationBarProps) {
   const disabled = activeViewId === undefined
 
@@ -29,21 +36,23 @@ export function NavigationBar({
         onNavigate()
       }}
     >
-      <button type="button" aria-label="后退" disabled={disabled} onClick={onBack}>
+      <button type="button" aria-label={t('nav.back')} disabled={disabled} onClick={onBack}>
         ←
       </button>
-      <button type="button" aria-label="前进" disabled={disabled} onClick={onForward}>
+      <button type="button" aria-label={t('nav.forward')} disabled={disabled} onClick={onForward}>
         →
       </button>
-      <button type="button" aria-label="刷新" disabled={disabled} onClick={onReload}>
+      <button type="button" aria-label={t('nav.reload')} disabled={disabled} onClick={onReload}>
         ↻
       </button>
       <input
         value={address}
         disabled={disabled}
-        aria-label="浏览器地址"
-        placeholder={disabled ? '请先新建标签' : '输入网址'}
+        aria-label={t('nav.address')}
+        placeholder={disabled ? t('nav.placeholder.noTab') : t('nav.placeholder.url')}
         onChange={event => onAddressChange(event.currentTarget.value)}
+        onFocus={onAddressFocus}
+        onBlur={onAddressBlur}
       />
     </form>
   )

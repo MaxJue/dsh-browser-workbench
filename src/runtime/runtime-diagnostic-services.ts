@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto'
 import { fail } from '../domain/errors.ts'
-import { assertUrlAllowed, redactUrl } from '../domain/policy.ts'
+import { redactUrl } from '../domain/policy.ts'
 import type {
   BrowserDiagnoseInput,
   BrowserDiagnosticPanelSnapshot,
@@ -10,6 +9,7 @@ import type { SessionState, ToolOutput, ViewState } from '../domain/types.ts'
 import type { ApplicationIdentity } from '../diagnostics/application-registry.ts'
 import { DebugSessionStore, type DiagnosticCheckpoint, type ElementEvidence } from '../diagnostics/debug-session-store.ts'
 import { diagnosticLifecycleAction } from '../diagnostics/diagnostic-lifecycle.ts'
+import { checkpointDiagnosticRange } from '../diagnostics/diagnostic-range.ts'
 import {
   compareCheckpoints,
   projectActionTimeline,
@@ -26,8 +26,7 @@ import {
   compareL3Checkpoints,
   createL3Checkpoint,
 } from '../diagnostics/l3-closure.ts'
-import { parseGeneratedLocation, resolveSourceMap } from '../diagnostics/source-map-resolver.ts'
-import { rawCdp, string } from '../cdp/cdp-raw.ts'
+import { resolveDiagnosticSourceMap } from '../diagnostics/diagnostic-source-map.ts'
 import { BrowserRuntimeInteractionServices } from './runtime-interaction-services.ts'
 
 function asData(value: unknown): ToolOutput['data'] {
@@ -275,7 +274,7 @@ export class BrowserRuntimeDiagnosticServices extends BrowserRuntimeInteractionS
       if (application !== undefined) element.application = application
     }
     const cursor = this.journal.cursor(session.key)
-    const { events, range } = this.diagnosticRange(session, view, input, this.checkpointCursor(session.key))
+    const { events, range } = checkpointDiagnosticRange(session, view, input, this.journal, this.debugSessions)
     const rootScrollWidth = await view.page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0, innerWidth)).catch(() => view.viewport.width)
     const scroll = await view.page.evaluate(() => ({ x: scrollX, y: scrollY })).catch(() => ({ x: 0, y: 0 }))
     const screenshot = input.screenshot === true
@@ -344,87 +343,6 @@ export class BrowserRuntimeDiagnosticServices extends BrowserRuntimeInteractionS
       l3,
       events,
     })
-  }
-
-  protected async scriptSourceMap(session: SessionState, view: ViewState, error: ConsoleJournalEvent) {
-    if (error.documentGeneration !== view.documentGeneration || error.navigationId !== view.navigationId) {
-      return {
-        schemaVersion: 2 as const,
-        confidence: 'unavailable' as const,
-        errorEventId: error.eventId,
-        errorFingerprint: error.fingerprint,
-        reason: 'runtime error belongs to a different document or navigation; the current build cannot safely reinterpret it',
-      }
-    }
-    const generated = parseGeneratedLocation(error.stack)
-    if (generated === undefined) return { confidence: 'unavailable' as const, reason: 'error stack has no generated script location' }
-    const state = await this.ensureDebugger(session, view)
-    const selected = this.builds.selectScript(session.key, {
-      viewId: view.viewId,
-      documentGeneration: error.documentGeneration,
-      url: generated.url,
-      line: generated.line,
-      ...(error.targetId === undefined ? {} : { targetId: error.targetId }),
-      ...(error.frameId === undefined ? {} : { frameId: error.frameId }),
-    })
-    if (selected.status === 'ambiguous') return { confidence: 'unavailable' as const, generated, reason: 'ambiguous-build: more than one active script matches the error identity and generated location' }
-    const script = selected.script === undefined ? undefined : state.scripts.get(selected.script.scriptId)
-    if (script === undefined) return { confidence: 'unavailable' as const, generated, reason: 'generated script is not available in the current debugger session' }
-    const client = rawCdp(state.session)
-    const result = await client.send('Debugger.getScriptSource', { scriptId: script.scriptId })
-    const source = string(result.scriptSource)
-    const sourceMapMatch = /[#@]\s*sourceMappingURL\s*=\s*(\S+)\s*$/m.exec(source)
-    const sourceMapReference = sourceMapMatch?.[1]
-    if (sourceMapReference === undefined) return { confidence: 'unavailable' as const, generated, reason: 'generated script does not declare sourceMappingURL' }
-    let sourceMapUrl: string
-    let data: Buffer
-    if (sourceMapReference.startsWith('data:')) {
-      sourceMapUrl = `${generated.url}#inline-source-map`
-      const match = /^data:([^,]*?),(.*)$/s.exec(sourceMapReference)
-      if (match === null) return { confidence: 'unavailable' as const, generated, reason: 'inline source map URL is invalid' }
-      data = /;base64(?:;|$)/i.test(match[1] ?? '') ? Buffer.from(match[2] ?? '', 'base64') : Buffer.from(decodeURIComponent(match[2] ?? ''))
-    } else {
-      const allowed = assertUrlAllowed(this.config, new URL(sourceMapReference, script.url).href)
-      sourceMapUrl = allowed.href
-      const response = await this.sessionContext(session).request.get(allowed.href, { failOnStatusCode: false })
-      if (!response.ok()) return { confidence: 'unavailable' as const, generated, sourceMapUrl: redactUrl(sourceMapUrl), reason: `source map request failed with HTTP ${response.status()}` }
-      data = await response.body()
-    }
-    if (data.byteLength > this.config.maxArtifactBytes) {
-      return { confidence: 'unavailable' as const, generated, sourceMapUrl: redactUrl(sourceMapUrl), reason: 'source map exceeds the configured artifact size limit' }
-    }
-    let sourceMap: unknown
-    try {
-      sourceMap = JSON.parse(data.toString('utf8'))
-    } catch {
-      return { confidence: 'unavailable' as const, generated, sourceMapUrl: redactUrl(sourceMapUrl), reason: 'source map is not valid JSON' }
-    }
-    const generatedContentSha256 = createHash('sha256').update(source).digest('hex')
-    const build = this.builds.bindSource(session.key, script.scriptId, { source, sourceMapUrl, sourceMap })
-    const registered = this.builds.script(session.key, script.scriptId)
-    Object.assign(script, {
-      buildId: build.buildId,
-      ...(registered?.scriptSha256 === undefined ? {} : { scriptSha256: registered.scriptSha256 }),
-      ...(registered?.sourceMapSha256 === undefined ? {} : { sourceMapSha256: registered.sourceMapSha256 }),
-    })
-    const resolution = resolveSourceMap(generated, sourceMapUrl, sourceMap, {
-      documentUrl: redactUrl(view.page.url()),
-      generatedContentSha256,
-      buildId: build.buildId,
-    })
-    return {
-      errorEventId: error.eventId,
-      errorFingerprint: error.fingerprint,
-      ...resolution,
-      ...(resolution.workspace === undefined ? {} : {
-        workspaceCandidate: {
-          ...resolution.workspace,
-          buildId: build.buildId,
-          reasons: ['generated location matched one active Script Identity', 'Script content and Source Map hashes matched this Build Identity'],
-        },
-      }),
-      ...(resolution.sourceMapUrl === undefined ? {} : { sourceMapUrl: redactUrl(resolution.sourceMapUrl) }),
-    }
   }
 
   protected async diagnoseAction(session: SessionState, input: BrowserDiagnoseInput): Promise<ToolOutput> {
@@ -584,7 +502,15 @@ export class BrowserRuntimeDiagnosticServices extends BrowserRuntimeInteractionS
       const { events, range } = this.diagnosticRange(session, view, input, debugSession.startedCursor.sequence)
       const errors = events.filter((event): event is ConsoleJournalEvent => event.kind === 'console' && event.stack !== undefined).slice(-10)
       const sourceMaps = []
-      for (const error of errors) sourceMaps.push(await this.scriptSourceMap(session, view, error))
+      for (const error of errors) {
+        sourceMaps.push(await resolveDiagnosticSourceMap({
+          config: this.config,
+          artifacts: this.artifacts,
+          builds: this.builds,
+          ensureDebugger: (targetSession, targetView) => this.ensureDebugger(targetSession, targetView),
+          sessionContext: targetSession => this.sessionContext(targetSession),
+        }, session, view, error))
+      }
       const checkpoints = this.debugSessions.checkpoints(session.key)
       const before = checkpoints.at(-2)
       const after = checkpoints.at(-1)

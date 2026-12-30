@@ -7,10 +7,10 @@
 不只看页面。能点击、能断点、能抓请求、能读 Source Map，还能把现场证据留下。
 
 ![License](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)
-![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-7C3AED?style=for-the-badge)
-![Node](https://img.shields.io/badge/Node-%5E22.19.0%20%7C%7C%20%3E%3D24.0.0-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-186%20passing-22C55E?style=for-the-badge)
-![Status](https://img.shields.io/badge/status-1.0.0--rc9%20%C2%B7%20not%20on%20npm-F97316?style=for-the-badge)
+![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.1-7C3AED?style=for-the-badge)
+![Node](https://img.shields.io/badge/Node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-202%20passing-22C55E?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-1.0.0--rc11%20%C2%B7%20not%20on%20npm-F97316?style=for-the-badge)
 
 [源码安装](#安装) · [看图了解](#能力展示) · [29 个工具](#功能介绍) · [验证结果](#验证结果) · [技术细节](./TECHNICAL.md) <br> <br>
 当前语言为简体中文 | [English](./README.en.md)
@@ -21,7 +21,7 @@
 
 > [!IMPORTANT]
 > 这是独立开发的社区插件，不是 DeepSeek 官方发布、维护或背书的插件。它不会修改 DeepSeek Harness 的核心代码。<br>
-> 当前版本 `1.0.0-rc9`，**尚未发布到 npm**（见 [PUBLISHING.md](./PUBLISHING.md)），请按下面的[源码安装](#安装)流程使用。<br>
+> 当前版本 `1.0.0-rc11`，**尚未发布到 npm**（见 [PUBLISHING.md](./PUBLISHING.md)），请按下面的[源码安装](#安装)流程使用。<br>
 > 项目仍在开发中，遇到 bug 或任何意料外的情况都可以通过 issue 反馈。
 >
 >> *如果该插件帮上你的忙了，还请点颗星让更多人看见~非常感谢 Thanks♪(･ω･)ﾉ*
@@ -30,13 +30,13 @@
 
 | 项目 | 真实情况 |
 | --- | --- |
-| 版本 | `1.0.0-rc9`(Release Candidate) |
-| 目标宿主 | DSH `0.2.2-rc.5`（peer 声明为范围 `^0.2.2-rc.5`），Cordis `~4.1.0`，Schemastery `~3.19.0` |
+| 版本 | `1.0.0-rc11`(Release Candidate) |
+| 目标宿主 | DSH `0.4.0-rc.1`（`engines.dsh` 与 peer 范围均为 `^0.4.0-rc.1`），Cordis `~4.3.0`，Schemastery `~3.21.0` |
 | npm 状态 | **未发布**。首次发布流程尚未执行，npm 安装方式目前不可用 |
 | 仓库内容 | 源码 + 测试 + 文档；**不含** `lib/` 构建产物，也不含 `node_modules`、`.sandbox`、`.npm-cache` |
-| 已实测通过 | 严格类型检查、186 个单测、正式构建、29 工具真实 Chromium 回归、DSH `0.2.2-rc.5` 隔离 Web Profile 启动（Host 插件挂载、认证 RPC 往返、右侧栏入口卡与面板渲染） |
-| 待完成 | 面板与 RPC 两个 e2e 脚本按新 UI 重写；全新 DSH Web Profile 的安装/启动/卸载人工验收；npm 首次发布 |
-| 未声明兼容 | DSH `0.1.x`、`0.2.1.x`(RC8 及更早)、macOS / Linux 实机、任意第三方浏览器插件 |
+| 已实测通过 | 本轮在 DSH `0.4.0-rc.1` 复跑：严格类型检查 0 错误、202 个单测、Host/Client 正式构建、插件热加载、右侧栏 `BrowserWorkbench` 实况面板、设置「浏览器」分区注册，以及 `browser_tabs` / `browser_live_view` / `browser_provider` 只读操作；完整 `verify:*` 回归本轮未重跑 |
+| 待完成 | npm 首次发布；macOS / Linux 实机验证 |
+| 未声明兼容 | DSH `0.3.0-rc.5` 及更早、macOS / Linux 实机、任意第三方浏览器插件 |
 
 ## 插件简介
 
@@ -122,7 +122,7 @@ start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --remote-de
 
 ## 安装
 
-需要 Node.js `^22.19.0` 或 `>=24.0.0`，pnpm，以及一个可以正常启动的 DSH Web Profile。
+需要 Node.js `^24.22.3` 或 `>=26.13.1`，pnpm，以及一个可以正常启动的 DSH Web Profile。
 
 ### 从源码构建安装（当前唯一可靠方式）
 
@@ -138,13 +138,13 @@ npm run build        # 产出 lib/index.mjs、lib/index.d.mts、lib/client.js �
 打包并装进 Profile：
 
 ```powershell
-npm pack             # 生成 dsh-browser-workbench-1.0.0-rc9.tgz
-dsh plugin --profile web add ./dsh-browser-workbench-1.0.0-rc9.tgz --ignore-scripts --config.auto-install-peers=false
+npm pack             # 生成 dsh-browser-workbench-1.0.0-rc11.tgz
+dsh plugin --profile web add ./dsh-browser-workbench-1.0.0-rc11.tgz --ignore-scripts --config.auto-install-peers=false
 ```
 
 也可以直接把仓库目录加进 Profile（`dsh plugin --profile web add <仓库绝对路径>`）；后续改代码只需重新 `npm run build`，不必重新安装。
 
-> `dsh plugin --profile web add dsh-browser-workbench@1.0.0-rc9` 这种 npm 方式在你完成首次发布前会失败，因为包还没上 Registry。
+> `dsh plugin --profile web add dsh-browser-workbench@1.0.0-rc11` 这种 npm 方式在你完成首次发布前会失败，因为包还没上 Registry。
 
 在 Profile 的 `cordis.patch.yml` 中启用：
 
@@ -282,7 +282,7 @@ tests/             覆盖 13 个领域（compat 暂无独立测试目录）
 scripts/verify/    e2e 验证脚本与本地夹具站点
 ```
 
-源码规模：`src/` 139 个文件约 1.63 万行（不计空行）；`tests/` 55 个文件、171 个用例。Architecture 约束见 [AGENTS.md](./AGENTS.md) 与 [DIRECTORY_SPECIFICATION.md](./DIRECTORY_SPECIFICATION.md)。
+源码规模：`src/` 129 个文件约 1.61 万行（不计空行）；`tests/` 62 个文件、202 个用例。Architecture 约束见 [AGENTS.md](./AGENTS.md) 与 [DIRECTORY_SPECIFICATION.md](./DIRECTORY_SPECIFICATION.md)。
 
 ## 开发与验证
 
@@ -290,59 +290,59 @@ scripts/verify/    e2e 验证脚本与本地夹具站点
 
 ```powershell
 npm run typecheck    # tsc --noEmit，0 错误
-npm test             # 171 个单测全部通过
+npm test             # 202 个单测全部通过
 npm run build        # tsdown，产出 lib/index.mjs 与 lib/client.js
 ```
 
 需要真实浏览器时，再按需单独跑对应层级（**不会隐式下载 Chromium**，需要自己提供已就绪的浏览器与本地夹具站点）：
+
+首次运行 `verify:managed` 前生成 HTTPS 夹具证书：`powershell -File scripts/verify/make-fixture-certificate.ps1`。
 
 ```powershell
 npm run verify:tools       # Runtime 层：29 个 browser_* 工具的 140 项断言（真实 Chrome + 本地夹具站点）
 npm run verify:extensions  # 扩展层：MV3 本地安装、注册表落盘、启停卸载、popup 与非法输入（19 项）
 npm run verify:managed     # 托管层：executablePath/headless、三种代理、HTTPS CONNECT、离线安装（16 项）
 npm run verify:sandbox     # 起独立 DSH_HOME 实例，打印带 token 的地址
-npm run verify:instance    # 实例层：Client bundle、认证 RPC 往返（10 项）
-npm run verify:panel       # 面板层：正式 Session → 设置页绑定 → 实况（脚本仍按旧 composer 菜单与九视图断言，正在重写）
+npm run verify:instance    # 实例层：Host/Client 加载、右侧栏入口、面板、设置分区与本地化文案（10 项）
+npm run verify:panel       # 面板层：真实面板实况、地址栏导航、显示模式切换（8 项；通过已认证 RPC 启动浏览器）
 npm run verify:config      # 配置层：13 项配置的运行时真实效果
-npm run verify:rpc         # RPC/持久化层：认证边界、信封契约、控制器选择跨刷新（16 项；部分断言按旧 UI，正在重写）
-npm run verify:persist -- --phase=prepare   # 认领控制器并记录 marker
-npm run verify:persist -- --phase=verify    # 重启 Host 后复核（需要新的 token）
+npm run verify:rpc         # RPC 层：认证边界、Connection 信封、controller_overview/status（14 项）
 ```
 
-`scripts/verify/e2e-panel.mjs` 与 `scripts/verify/e2e-rpc.mjs` 里仍有针对旧 composer 菜单与九视图的断言，两个脚本正在按新 UI 重写；重写完成前不要把这两层当作已验证。其余各层验证的完整记录、本轮修掉的 7 个真实缺陷，以及不可达路径的说明，见 [VALIDATION.md](./VALIDATION.md) 第十四、十五节。
+实例、面板与 RPC 三个 e2e 脚本已按当前 live-only UI 重写并在隔离沙箱通过。`verify:persist` 对应已移除的控制器选择 UI，不再匹配当前界面，不计入当前回归。其余各层验证的完整记录、本轮修掉的缺陷以及不可达路径的说明，见 [VALIDATION.md](./VALIDATION.md) 第十四、十五、十七、十八节。
 
 ### 验证结果
 
 | 层级 | 入口 | 结果 |
 | --- | --- | --- |
-| 静态门禁 | `typecheck` / `test` / `build` | 0 错误 / 178 通过 / 构建成功 |
-| Runtime | `verify:tools` | 145/145 |
+| 静态门禁 | `typecheck` / `test` / `build` | 0 错误 / 202 通过 / 构建成功 |
+| Runtime | `verify:tools` | 140/140 |
 | 实例 | `verify:instance` | 10/10 |
-| 真实 UI 面板 | `verify:panel` | 待重写（旧九视图断言已失效） |
+| 真实 UI 面板 | `verify:panel` | 8/8 |
 | 扩展 | `verify:extensions` | 19/19 |
 | 托管启动 + 代理/HTTPS | `verify:managed` | 16/16 |
 | 配置 | `verify:config` | 13/13 |
-| RPC | `verify:rpc` | 待重写（含旧 composer 菜单断言） |
-| 持久化 | `verify:persist` | prepare 7/7 + verify 5/5 |
+| RPC | `verify:rpc` | 14/14 |
+| 全新 Web Profile | `dsh plugin add / boot / remove` | 通过（隔离 `verify-fresh`；卸载后插件样式与入口均消失） |
 
-Runtime 层使用真实 Chrome（`155.0.8059.85`）经 `external-cdp` 连接本地夹具站点。数字来自本机 `.sandbox/reports/` 里的运行报告，换环境重跑会变。事件记录（`browser_diagnose` 的 Off / Rolling / Deep 三档）的默认保留窗口是 180 秒（`retentionMs`），超出窗口的事件按淘汰策略丢弃，这是算法边界，不等同于长时间稳定性压测。
+Runtime 层使用真实 Chrome（`158.0.8127.109`）经 `external-cdp` 连接本地夹具站点。数字来自本机 `.sandbox/reports/` 里的运行报告，换环境重跑会变。事件记录（`browser_diagnose` 的 Off / Rolling / Deep 三档）的默认保留窗口是 180 秒（`retentionMs`），超出窗口的事件按淘汰策略丢弃，这是算法边界，不等同于长时间稳定性压测。
 
 ## 已知边界
 
 这些是当前版本真实存在、且有意保留的行为，不是待修的 TODO：
 
 - **托管启动已进入工具面**：默认 `providerMode: auto`，`browser_provider` 的 `managed` 会启动本 Session 专属的持久化 Chromium（绑定 `isolated-persistent`），`external-cdp` 继续连接现有 Chrome/Edge。`shared-persistent`（`window.open` 页面归属跟踪）仍只在内部路径使用；`isolated-managed` 只有类型声明，没有赋值点。`executablePath`、`headless`、代理与 Chromium 下载配置都对自动启动生效。
-- **托管下载元数据落后**：`src/provider/chromium-manager.ts` 的 `KNOWN_ARCHIVES` 只登记了 `149.0.7827.55`，而 playwright-core 1.64.1 期望 `156.0.8078.4`，缺元数据时会 fail-closed 拒绝下载。这是刻意的完整性策略，不是 bug。
+- **托管下载使用固定完整性表**：`src/provider/chromium-manager.ts` 的 `KNOWN_ARCHIVES` 与当前 playwright-core 1.64.1 的 Chromium `156.0.8078.4` 对齐；升级 playwright-core 时必须同步补齐新版本的字节数与 md5，否则下载保持 fail-closed。
 - **`browser_live_view adaptive` 依赖面板**：面板没打开时没有可用尺寸上报，返回可恢复的 `ADAPTIVE_SIZE_UNAVAILABLE`。
-- **扩展工具只读**：Agent 侧 `browser_extensions` 只有 `list` 一种 action，读的是历史注册表快照，没有安装或启停工具。RPC 另有 `install`/`enable`/`disable`/`uninstall`/`apply` 与 `open_popup`/`close_popup` 端点（客户端不再提供扩展管理视图），但外部 CDP 模式下它们只改动持久化注册表（`uninstall` 额外删除解包目录），并把条目记为待重启（`loaded:false`），不会装载进用户已连接的浏览器。自动启动路径当前也不加载扩展；装扩展仍需直接操作浏览器。
+- **扩展工具只读**：Agent 侧 `browser_extensions` 只有 `list` 一种 action，读的是历史注册表快照，没有安装或启停工具。RPC 另有 `install`/`enable`/`disable`/`uninstall`/`apply` 与 `open_popup`/`close_popup` 端点（客户端不再提供扩展管理视图）；`install` 支持 Chrome Web Store URL/扩展 ID、本地 `.crx` 与解包目录。自动启动的托管 Chromium 会加载注册表中已启用的扩展；外部 CDP 模式只改动持久化注册表（`uninstall` 额外删除解包目录），不会装载进用户已连接的浏览器。
 - **`subagentInteractive` 默认 `false`**：委派子会话调用导航、点击、对话框等交互类工具会被拒绝。这条限制以「该工具由本插件在全局模式注册，或该 Session 的控制器已激活」为前提；默认已是全局注册，因此默认就会生效。
 - **不覆盖的范围**：DRM、Native Messaging、Manifest V2、CAPTCHA/验证码、Passkey/WebAuthn、任意站点的反自动化策略，以及被调试应用自身的业务正确性。
 
 ## 兼容范围
 
-版本 `1.0.0-rc9` 的目标宿主是 DSH `0.2.2-rc.5`，要求 Cordis `~4.1.0`、Schemastery `~3.19.0`、Node `^22.19.0 || >=24.0.0`。更早的 `1.0.0-rc8` 只对齐过 DSH `0.2.1-rc.2` / `0.2.1-rc.3`，`1.0.0-rc7` 及之前只对齐过 DSH `0.1.x`；这些旧版本的验证结论不适用于 `0.2.2-rc.5` 宿主。
+版本 `1.0.0-rc11` 的目标宿主是 DSH `0.4.0-rc.1`（`engines.dsh` 与 peer 范围均为 `^0.4.0-rc.1`），要求 Cordis `~4.3.0`、Schemastery `~3.21.0`、Node `^24.22.3 || >=26.13.1`。`1.0.0-rc10` 只对齐过 DSH `0.3.0-rc.2`，`1.0.0-rc9` 只对齐过 DSH `0.2.2-rc.5`，`1.0.0-rc8` 只对齐过 DSH `0.2.1-rc.2` / `0.2.1-rc.3`，`1.0.0-rc7` 及之前只对齐过 DSH `0.1.x`；这些旧版本的验证结论不适用于 `0.4.0-rc.1` 宿主。
 
-已在 Windows + Node 22.x + pnpm 11.x + 真实 Chrome 上实测；macOS、Linux 与其他 Chromium 分支未做实机验证。
+已在 Windows + Node 24.22.3 + pnpm 11.28.5 + DSH 桌面端 0.4.0-rc.1 上实测；macOS、Linux 与其他 Chromium 分支未做实机验证。
 
 候选状态以外部 candidate-identity 文件和 tarball 摘要为准；本仓库的描述不能单独证明某个版本已完成 Git Tag、GitHub Release 或 npm 发布。
 

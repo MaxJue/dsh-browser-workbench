@@ -9,14 +9,14 @@
 // Usage: node --experimental-transform-types scripts/verify/e2e-managed.mjs
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
 import { resolveConfig } from '../../src/domain/policy.ts'
-import { ChromiumManager } from '../../src/provider/chromium-manager.ts'
+import { ChromiumManager, knownArchiveIntegrity } from '../../src/provider/chromium-manager.ts'
 import { executablePath } from '../../src/provider/launch-config.ts'
-import { BrowserRuntime } from '../../src/runtime/runtime.ts'
+import { BrowserRuntimePanelActions as BrowserRuntime } from '../../src/runtime/runtime-panel-actions.ts'
 import { startFixtureServer, startSecureFixtureServer } from './fixtures.mjs'
 import { startProxyServer } from './proxy-server.mjs'
 import { makeZip } from './zip.mjs'
@@ -27,7 +27,10 @@ const reportDir = join(sandboxRoot, 'reports')
 const artifactRoot = join(sandboxRoot, 'artifacts-managed')
 const certPath = join(sandboxRoot, 'certs', 'fixture.cer')
 const pfxPath = join(sandboxRoot, 'certs', 'fixture.pfx')
-const certThumbprint = '12BD0A4BE99CB590C901F0B3AAEE56501CF41DB2'
+const certFilesReady = existsSync(certPath) && existsSync(pfxPath)
+const certThumbprint = certFilesReady
+  ? createHash('sha1').update(readFileSync(certPath)).digest('hex').toUpperCase()
+  : ''
 process.env.DSH_HOME = join(sandboxRoot, 'home')
 
 await mkdir(reportDir, { recursive: true })
@@ -71,14 +74,16 @@ function summarize(value) {
   return json.length > 220 ? `${json.slice(0, 220)}…` : json
 }
 
-const certificates = { trusted: false, installed: false }
+const certificates = { present: certFilesReady, trusted: false, installed: false }
 function certTrusted() {
+  if (!certFilesReady) return false
   try {
     execFileSync('certutil', ['-user', '-store', 'Root', certThumbprint], { stdio: 'pipe' })
     return true
   } catch { return false }
 }
 function ensureCertTrusted() {
+  if (!certFilesReady) return false
   certificates.trusted = certTrusted()
   if (certificates.trusted) return true
   try { execFileSync('certutil', ['-addstore', '-user', 'Root', certPath], { stdio: 'pipe' }) } catch { /* reported through certificates.trusted */ }
@@ -137,7 +142,7 @@ const proxies = []
 const certReady = ensureCertTrusted()
 try {
   fixture = await startFixtureServer()
-  secureFixture = await startSecureFixtureServer({ pfxPath })
+  if (certReady) secureFixture = await startSecureFixtureServer({ pfxPath })
 
   await step('provider surface advertises per-session managed browsers', async () => {
     const { runtime, identity } = makeRuntime()
@@ -210,7 +215,7 @@ try {
     const tunnels = data.entries.filter(entry => entry.kind === 'connect' && entry.target === `127.0.0.1:${data.port}`)
     if (tunnels.length === 0) throw new Error(`proxy saw no CONNECT for 127.0.0.1:${data.port}: ${JSON.stringify(data.entries)}`)
     return { tunnels: tunnels.length, title: data.title }
-  }, certReady ? {} : { skip: `the self-signed fixture certificate could not be trusted by certutil (${certThumbprint})` })
+  }, certReady ? {} : { skip: `the self-signed fixture certificate is missing or could not be trusted by certutil (${certThumbprint || 'fixture.cer/fixture.pfx'})` })
 
   await step('proxy credentials are forwarded to an authenticating proxy', async () => {
     const proxy = await startProxyServer({ username: 'verify', password: 'secret' })
@@ -306,21 +311,22 @@ try {
 
 // ---- bundled Chromium downloader -----------------------------------------------------------------
 
-const staleRoot = join(sandboxRoot, 'chromium-empty')
-await step('bundled download metadata is missing for the pinned playwright', async () => {
-  const manager = new ChromiumManager(staleRoot, { source: 'auto', timeoutMs: 2000 })
-  const status = await manager.status()
-  try {
-    await manager.ensureInstalled()
-    return { status, error: undefined }
-  } catch (error) {
-    return { status, error: error instanceof Error ? error.message : String(error) }
-  } finally { await manager.dispose() }
+await step('bundled download metadata matches the pinned playwright', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../../node_modules/playwright-core/browsers.json', import.meta.url), 'utf8'))
+  const chromium = manifest.browsers.find(browser => browser.name === 'chromium')
+  if (typeof chromium?.browserVersion !== 'string') throw new Error('playwright-core Chromium metadata is unavailable')
+  const platforms = ['win64', 'mac-arm64', 'mac-x64', 'linux64']
+  return {
+    browserVersion: chromium.browserVersion,
+    archives: platforms.map(platform => ({ platform, integrity: knownArchiveIntegrity(chromium.browserVersion, platform) })),
+  }
 }, data => {
-  if (data.error === undefined) throw new Error('ensureInstalled succeeded although playwright-core pins an archive without verified metadata')
-  if (!/does not have verified archive metadata/.test(data.error)) throw new Error(`unexpected error: ${data.error}`)
-  if (data.status.installed) throw new Error('status reported an installed browser')
-  return { error: data.error }
+  for (const { platform, integrity } of data.archives) {
+    if (integrity === undefined) throw new Error(`missing metadata for ${data.browserVersion}/${platform}`)
+    if (typeof integrity.bytes !== 'number' || integrity.bytes <= 0) throw new Error(`invalid byte count for ${platform}`)
+    if (!/^[0-9a-f]{32}$/.test(integrity.md5)) throw new Error(`invalid md5 for ${platform}`)
+  }
+  return { browserVersion: data.browserVersion, archives: data.archives.map(item => item.platform) }
 })
 
 function archiveServer(archive, hits) {

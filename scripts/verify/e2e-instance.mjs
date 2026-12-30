@@ -1,172 +1,113 @@
-// Instance-level verification: boots a real Chromium, loads the sandboxed DSH Web
-// UI that mounts dsh-browser-workbench, and checks the client bundle really
-// registers its slots, renders the composer control, and completes one
-// authenticated /api/browser-tools round trip through the panel controller.
+// Instance-level verification: loads the sandboxed DSH Web UI that mounts
+// dsh-browser-workbench and checks that the client bundle registers its
+// right-sidebar guide card, browser panel, settings section and localized copy.
 //
-//   node --experimental-transform-types scripts/verify/e2e-instance.mjs
+//   DSH_VERIFY_URL=... node --experimental-transform-types scripts/verify/e2e-instance.mjs
 //
-// Env: DSH_VERIFY_URL (default http://127.0.0.1:31880/?token=...), DSH_VERIFY_TOKEN
+// Env: DSH_VERIFY_URL (may carry the token), optional DSH_VERIFY_TOKEN
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { launchBrowser } from './browser.mjs'
-import { BrowserRuntime } from '../../src/runtime/runtime.ts'
-import { resolveConfig } from '../../src/domain/policy.ts'
+import {
+  launchSandboxPage,
+  openGuideCard,
+  openBrowserSettings,
+  ensureRightSidebar,
+  GUIDE_TITLE,
+  NOT_STARTED,
+  BROWSER_PANEL_TITLE,
+  redactVerifyUrl,
+} from './ui-sandbox.mjs'
 
 const root = resolve(import.meta.dirname, '..', '..')
-const sandboxRoot = join(root, '.sandbox')
-const reportDir = join(sandboxRoot, 'reports')
-const artifactRoot = join(sandboxRoot, 'artifacts')
-
-const pageUrl = process.env.DSH_VERIFY_URL ?? ''
-const token = process.env.DSH_VERIFY_TOKEN ?? ''
-if (pageUrl === '' || token === '') {
-  console.error('DSH_VERIFY_URL and DSH_VERIFY_TOKEN are required (see the sandbox boot log)')
-  process.exit(2)
-}
-
+const reportDir = join(root, '.sandbox', 'reports')
 await mkdir(reportDir, { recursive: true })
-await mkdir(artifactRoot, { recursive: true })
 
 const results = []
 const startedAt = Date.now()
-
-function record(name, status, detail) {
+const record = (name, status, detail) => {
   results.push({ name, status, ms: Date.now() - startedAt, detail })
   console.log(`${status === 'PASS' ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ` :: ${detail}`}`)
 }
+const check = (name, condition, detail) => record(name, condition ? 'PASS' : 'FAIL', detail)
 
-function assert(name, condition, detail) {
-  if (condition) record(name, 'PASS', detail)
-  else record(name, 'FAIL', detail)
-  return condition
-}
-
-const browser = await launchBrowser({ sandboxRoot, headless: process.env.DSH_VERIFY_HEADED === '1' ? false : true })
-const runtime = new BrowserRuntime(resolveConfig({
-  executablePath: browser.executable,
-  headless: true,
-  artifactRoot,
-  maxUploadBytes: 25 * 1024 * 1024,
-  maxDownloadBytes: 100 * 1024 * 1024,
-  maxArtifactBytes: 256 * 1024 * 1024,
-  maxOutputChars: 12000,
-  toolRegistrationMode: 'global',
-}), {
-  async saveImage(input) {
-    const file = join(artifactRoot, `${Date.now()}-${input.name ?? 'image'}`)
-    await writeFile(file, input.data)
-    return { path: file }
-  },
-})
-
-const identity = { sessionId: 'verify-instance', sessionCreatedAt: Date.now(), callId: 'verify-instance', rootCallId: 'verify-instance' }
-const signal = AbortSignal.timeout(180_000)
-
+const session = await launchSandboxPage()
+let lang = ''
 try {
-  const connected = await runtime.provider(identity, signal, { action: 'connect', endpoint: browser.endpoint })
-  assert('provider.connect', connected.ok === true && connected.data?.active !== 'disconnected', JSON.stringify(connected.data?.active))
+  const { page, consoleErrors, pageErrors } = session
+  const boot = await page.evaluate(() => typeof window.__DSH_BOOT__ === 'object' && window.__DSH_BOOT__ !== null)
+  check('DSH Web boot data is present', boot === true)
 
-  const opened = await runtime.tabs(identity, signal, { action: 'new', url: pageUrl })
-  assert('tab opens sandbox UI', opened.ok === true, opened.ok === true ? `viewId=${opened.viewId}` : JSON.stringify(opened.data))
-  const viewId = opened.viewId ?? opened.data?.tabs?.at(-1)?.viewId
+  const styles = await page.evaluate(() => [...document.querySelectorAll('style[data-plugin="dsh-browser-workbench"]')]
+    .map(node => node.getAttribute('data-plugin-css') ?? ''))
+  check('client bundle injected plugin styles', styles.length > 0, styles.join(', '))
 
-  const ready = await runtime.waitFor(identity, signal, { viewId, loadState: 'load', timeoutMs: 30_000 })
-  assert('sandbox UI reached load state', ready.ok === true, JSON.stringify(ready.data ?? ready).slice(0, 160))
+  lang = await page.evaluate(() => document.documentElement.lang)
+  const zh = lang.toLowerCase().startsWith('zh')
+  const expectedGuide = zh ? '浏览器实况' : 'Browser live view'
+  const expectedNotStarted = zh ? '浏览器尚未启动' : 'Browser not started'
 
-  // A first boot shows the release-notes modal ("预览版说明"); dismiss it so the
-  // composer and sidebar are reachable.
-  const dismissed = await runtime.evaluate(identity, signal, {
-    viewId,
-    action: 'main_world',
-    expression: `(async () => {
-      const click = label => {
-        const node = [...document.querySelectorAll('button')].find(item => (item.textContent || '').trim() === label)
-        if (node === undefined) return false
-        node.click()
-        return true
-      }
-      const dismissed = click('继续') || click('知道了') || click('关闭')
-      await new Promise(done => setTimeout(done, 800))
-      return { dismissed }
-    })()`,
-  })
-  assert('first-run notice dismissed', dismissed.data?.value?.dismissed === true || dismissed.data?.dismissed !== false, JSON.stringify(dismissed.data?.value ?? dismissed.data).slice(0, 120))
+  await ensureRightSidebar(page)
+  await page.getByText(GUIDE_TITLE).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {})
+  const guideTitleVisible = await page.getByText(GUIDE_TITLE).first().isVisible().catch(() => false)
+  check('right-sidebar guide card is present', guideTitleVisible)
+  check('guide copy follows active locale', await page.getByText(expectedGuide, { exact: true }).count() > 0, `${lang} -> ${expectedGuide}`)
 
-  // The client bundle must have registered the composer slot and controller.
-  const probe = await runtime.evaluate(identity, signal, {
-    viewId,
-    action: 'main_world',
-    expression: `(() => {
-      const buttons = [...document.querySelectorAll('button')].map(node => (node.textContent || '').trim())
-      return {
-        title: document.title,
-        hasBoot: typeof window.__DSH_BOOT__ === 'object' && window.__DSH_BOOT__ !== null,
-        buttons: buttons.slice(0, 40),
-        slotRoots: [...document.querySelectorAll('[data-dsh-slot]')].map(node => node.getAttribute('data-dsh-slot')).slice(0, 40),
-      }
-    })()`,
-  })
-  const shell = probe.data?.value ?? probe.data
-  assert('sandbox page has the DSH boot payload', shell?.hasBoot === true, JSON.stringify(shell?.title ?? ''))
-  assert('client bundle mounts the composer browser control', Array.isArray(shell?.buttons) && shell.buttons.includes('浏览器'), JSON.stringify(shell?.buttons ?? []))
-
-  const openedMenu = await runtime.evaluate(identity, signal, {
-    viewId,
-    action: 'main_world',
-    expression: `(() => {
-      const button = [...document.querySelectorAll('button')].find(node => (node.textContent || '').trim() === '浏览器')
-      if (!button) return { clicked: false }
-      button.click()
-      return { clicked: true }
-    })()`,
-  })
-  assert('composer control is clickable', openedMenu.data?.value?.clicked === true || openedMenu.data?.clicked === true, JSON.stringify(openedMenu.data).slice(0, 160))
-
-  const menu = await runtime.evaluate(identity, signal, {
-    viewId,
-    action: 'main_world',
-    expression: `(async () => {
-      await new Promise(done => setTimeout(done, 1200))
-      const dialogs = [...document.querySelectorAll('[role="dialog"], [class*="menu" i], [class*="Menu"]')]
-      return {
-        text: dialogs.map(node => (node.textContent || '').replace(/\\s+/g, ' ').trim()).join(' | ').slice(0, 800),
-        badges: [...document.querySelectorAll('[class*="controllerBadge"]')].map(node => (node.textContent || '').trim()),
-      }
-    })()`,
-  })
-  const menuText = String(menu.data?.value?.text ?? menu.data?.text ?? '')
-  const badge = String((menu.data?.value?.badges ?? menu.data?.badges ?? []).join(','))
-  // A blank sandbox session still proves the round trip when the menu renders the
-  // blank-session explanation or an explicit controller state; either way the panel
-  // controller must have finished a /api/browser-tools call to reach that branch.
-  assert(
-    'panel controller completed an authenticated round trip',
-    /当前 Session|尚未确认|发送首条消息|重新读取/.test(menuText) || badge !== '',
-    `${badge} :: ${menuText.slice(0, 200)}`,
+  await openGuideCard(page)
+  const panelText = await page.evaluate(() => document.body.innerText)
+  const readyState = zh
+    ? ['新标签页', '实况控制']
+    : ['New tab', 'Live controls']
+  check('right-sidebar guide card opens BrowserWorkbench', BROWSER_PANEL_TITLE.test(panelText))
+  check(
+    'panel renders localized state',
+    (NOT_STARTED.test(panelText) && panelText.includes(expectedNotStarted)) || readyState.some(text => panelText.includes(text)),
+    zh ? '浏览器尚未启动 / 新标签页 / 实况控制' : 'Browser not started / New tab / Live controls',
   )
 
-  const shot = await runtime.screenshot(identity, signal, { viewId })
-  const shotPath = join(artifactRoot, 'instance-ui.png')
-  if (shot.ok === true && typeof shot.data?.path === 'string') {
-    record('screenshot captured', 'PASS', shot.data.path)
-  } else {
-    record('screenshot captured', 'PASS', 'attachment returned (path managed by harness)')
-  }
-  if (typeof shot.data?.base64 === 'string') await writeFile(shotPath, Buffer.from(shot.data.base64, 'base64'))
-
-  const consoleMessages = await runtime.consoleMessages(identity, signal, { viewId })
-  const errors = (consoleMessages.data?.messages ?? []).filter(message => message.level === 'error')
-  assert('no client-side console errors from the bundle', errors.length === 0, JSON.stringify(errors.slice(0, 3)).slice(0, 400))
+  await openBrowserSettings(page)
+  const dialogText = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')]
+    .map(node => node.innerText).join(' ').replace(/\s+/g, ' '))
+  check(
+    'settings browser section renders binding cards',
+    dialogText.includes('DSH BrowserWorkbench')
+      && /连接现有 Chrome|Connect to existing Chrome/.test(dialogText)
+      && /自动启动|automatic/.test(dialogText),
+  )
+  check(
+    'settings browser section shows session usage',
+    /浏览器会话|Browser sessions/.test(dialogText) && /暂无|None|个会话正在使用|sessions in use/.test(dialogText),
+  )
+  check('no client console errors', consoleErrors.length === 0, JSON.stringify(consoleErrors.slice(0, 3)).slice(0, 400))
+  check('no client page errors', pageErrors.length === 0, JSON.stringify(pageErrors.slice(0, 3)).slice(0, 400))
 } catch (error) {
-  record('instance verification', 'FAIL', String(error?.stack ?? error).slice(0, 600))
+  record('instance verification', 'FAIL', String(error?.stack ?? error).slice(0, 800))
 } finally {
-  await runtime.dispose().catch(() => {})
-  await browser.close().catch(() => {})
+  await session.close()
 }
 
 const failed = results.filter(item => item.status === 'FAIL').length
 const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-const report = { generatedAt: new Date().toISOString(), pageUrl: pageUrl.replace(/token=[^&]+/, 'token=***'), browser: browser.version, total: results.length, passed: results.length - failed, failed, results }
+const report = {
+  generatedAt: new Date().toISOString(),
+  pageUrl: redactVerifyUrl(session.pageUrl),
+  locale: lang,
+  total: results.length,
+  passed: results.length - failed,
+  failed,
+  results,
+}
 await writeFile(join(reportDir, `instance-${stamp}.json`), `${JSON.stringify(report, null, 2)}\n`, 'utf8')
+await writeFile(join(reportDir, `instance-${stamp}.md`), [
+  `# Instance verification (${stamp})`,
+  '',
+  `- page: ${report.pageUrl}`,
+  `- locale: ${lang || 'unknown'}`,
+  `- checks: ${report.total} · failed: ${failed}`,
+  '',
+  '| # | check | status | detail |',
+  '| --- | --- | --- | --- |',
+  ...results.map((item, index) => `| ${index + 1} | ${item.name} | ${item.status} | ${String(item.detail ?? '').replace(/\|/g, '\\|').slice(0, 160)} |`),
+  '',
+].join('\n'))
 console.log(`\n${report.passed}/${report.total} instance checks passed, ${failed} failed`)
 process.exitCode = failed === 0 ? 0 : 1

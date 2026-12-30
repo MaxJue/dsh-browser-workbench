@@ -3,7 +3,7 @@ import type { SessionState, ViewState } from '../domain/types.ts'
 import type { EventJournal } from '../diagnostics/event-journal.ts'
 import type { FlightRecorderStore } from '../diagnostics/flight-recorder.ts'
 import { parseGeneratedLocation } from '../diagnostics/source-map-resolver.ts'
-import { redactUrl } from '../domain/policy.ts'
+import { redactText, redactUrlSafe } from '../domain/policy.ts'
 
 export function bindPageDiagnosticEvents(
   page: Page,
@@ -14,7 +14,7 @@ export function bindPageDiagnosticEvents(
   recorder: FlightRecorderStore,
 ): void {
   page.on('console', message => {
-    const text = message.text().slice(0, maxOutputChars)
+    const text = redactText(message.text().slice(0, maxOutputChars))
     const location = message.location()
     view.console.push({ level: message.type(), text, time: Date.now() })
     if (view.console.length > 200) view.console.splice(0, view.console.length - 200)
@@ -32,7 +32,7 @@ export function bindPageDiagnosticEvents(
       source: 'console',
       level: message.type(),
       text,
-      ...(location.url === '' ? {} : { url: redactUrl(location.url) }),
+      ...(location.url === '' ? {} : { url: redactUrlSafe(location.url) }),
       ...(location.lineNumber === 0 ? {} : { line: location.lineNumber }),
       ...(location.columnNumber === 0 ? {} : { column: location.columnNumber }),
     })
@@ -51,7 +51,7 @@ export function bindPageDiagnosticEvents(
   page.on('pageerror', error => {
     const stack = error.stack?.slice(0, maxOutputChars)
     const location = parseGeneratedLocation(stack)
-    const text = error.message.slice(0, maxOutputChars)
+    const text = redactText(error.message.slice(0, maxOutputChars))
     view.console.push({ level: 'error', text, time: Date.now() })
     if (view.console.length > 200) view.console.splice(0, view.console.length - 200)
     const contextIdentity = view.cdp?.contextAdapter?.isEnabled()
@@ -68,7 +68,7 @@ export function bindPageDiagnosticEvents(
       source: 'pageerror',
       level: 'error',
       text,
-      ...(location === undefined ? {} : { url: redactUrl(location.url), line: location.line, column: location.column }),
+      ...(location === undefined ? {} : { url: redactUrlSafe(location.url), line: location.line, column: location.column }),
       ...(stack === undefined ? {} : { stack }),
     })
     recorder.record(session.sessionId, session.key, {

@@ -188,6 +188,7 @@ export interface ViewState {
     streamGeneration: number
     frameSequence: number
     lastAcceptedFrameAt: number
+    emulationUserAgent?: string
     latestFrame?: { streamGeneration: number; sequence: number; mediaType: 'image/jpeg'; data: string; width: number; height: number; viewportGeneration: number }
     networkEnabled: boolean
     pausedRequests: Map<string, PausedRequestState>

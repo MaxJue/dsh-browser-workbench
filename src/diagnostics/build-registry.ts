@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { EvidenceContextIdentity } from './context-identity.ts'
+import { redactUrlSafe } from '../domain/policy.ts'
 
 export interface ScriptBuildIdentity extends EvidenceContextIdentity {
   scriptId: string
@@ -197,7 +198,20 @@ export class BuildRegistry {
     const session = this.sessions.get(sessionKey)
     const builds = [...(session?.builds.values() ?? [])]
     const scripts = [...(session?.scripts.values() ?? [])]
-    return { builds: builds.slice(-limit), scripts: scripts.slice(-limit * 4), truncated: builds.length > limit || scripts.length > limit * 4 }
+    return {
+      builds: builds.slice(-limit).map(build => ({
+        ...build,
+        scriptUrls: build.scriptUrls.map(redactUrlSafe),
+        sourceMapUrls: build.sourceMapUrls.map(redactUrlSafe),
+        ...(build.publicPath === undefined ? {} : { publicPath: redactUrlSafe(build.publicPath) }),
+      })),
+      scripts: scripts.slice(-limit * 4).map(script => ({
+        ...script,
+        url: redactUrlSafe(script.url),
+        ...(script.sourceMapUrl === undefined ? {} : { sourceMapUrl: redactUrlSafe(script.sourceMapUrl) }),
+      })),
+      truncated: builds.length > limit || scripts.length > limit * 4,
+    }
   }
 
   migrateSession(previousKey: string, nextKey: string): void {

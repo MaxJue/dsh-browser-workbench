@@ -12,7 +12,7 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { startFixtureServer } from './fixtures.mjs'
 import { launchBrowser } from './browser.mjs'
-import { BrowserRuntime } from '../../src/runtime/runtime.ts'
+import { BrowserRuntimePanelActions as BrowserRuntime } from '../../src/runtime/runtime-panel-actions.ts'
 import { resolveConfig } from '../../src/domain/policy.ts'
 
 const root = resolve(import.meta.dirname, '..', '..')

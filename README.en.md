@@ -7,10 +7,10 @@
 Not just a viewer. It clicks, sets breakpoints, captures requests, resolves Source Maps — and keeps the evidence.
 
 ![License](https://img.shields.io/badge/license-MIT-2563EB?style=for-the-badge)
-![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-7C3AED?style=for-the-badge)
-![Node](https://img.shields.io/badge/Node-%5E22.19.0%20%7C%7C%20%3E%3D24.0.0-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-186%20passing-22C55E?style=for-the-badge)
-![Status](https://img.shields.io/badge/status-1.0.0--rc9%20%C2%B7%20not%20on%20npm-F97316?style=for-the-badge)
+![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.1-7C3AED?style=for-the-badge)
+![Node](https://img.shields.io/badge/Node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-16A34A?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-202%20passing-22C55E?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-1.0.0--rc11%20%C2%B7%20not%20on%20npm-F97316?style=for-the-badge)
 
 [Install from source](#installation) · [See it work](#what-it-looks-like) · [29 tools](#feature-reference) · [Verification](#verification-results) · [Technical details](./TECHNICAL.en.md) <br> <br>
 English | [简体中文](./README.md)
@@ -21,7 +21,7 @@ English | [简体中文](./README.md)
 
 > [!IMPORTANT]
 > This is an independently developed community plugin. It is not published, maintained, or endorsed by DeepSeek, and it does not modify DeepSeek Harness core code.<br>
-> The current version is `1.0.0-rc9` and **has not been published to npm yet** (see [PUBLISHING.md](./PUBLISHING.md)). Use the [source-install](#installation) flow below.<br>
+> The current version is `1.0.0-rc11` and **has not been published to npm yet** (see [PUBLISHING.md](./PUBLISHING.md)). Use the [source-install](#installation) flow below.<br>
 > The project is still under active development — file an issue for bugs or anything unexpected.
 >
 >> *If this plugin saves you time, a star helps others find it. Thanks!*
@@ -30,13 +30,13 @@ English | [简体中文](./README.md)
 
 | Item | Reality |
 | --- | --- |
-| Version | `1.0.0-rc9` (release candidate) |
-| Target host | DSH `0.2.2-rc.5`, declared as the peer range `^0.2.2-rc.5`; Cordis `~4.1.0`, Schemastery `~3.19.0` |
+| Version | `1.0.0-rc11` (release candidate) |
+| Target host | DSH `0.4.0-rc.1`, declared as both `engines.dsh` and the peer range `^0.4.0-rc.1`; Cordis `~4.3.0`, Schemastery `~3.21.0` |
 | npm status | **Not published.** The first release has not been made; installing from npm does not work yet |
 | Repository contents | Source, tests, docs; **no** `lib/` build output, no `node_modules`, `.sandbox`, or `.npm-cache` |
-| Verified | Strict typecheck, 186 unit tests, production build, 29-tool regression against real Chromium, and a boot of an isolated DSH `0.2.2-rc.5` Web profile (Host plugin mount, authenticated RPC round trip, right-sidebar guide card and panel render) |
-| Still pending | Rewriting the panel and RPC e2e scripts for the new UI; manual install/launch/uninstall acceptance on a brand-new DSH Web profile; first npm release |
-| Not claimed | DSH `0.1.x` and `0.2.1.x` hosts (RC8 and earlier), macOS/Linux hardware, third-party browser plugins |
+| Verified | Re-run on DSH `0.4.0-rc.1`: strict typecheck (0 errors), 202 unit tests, production Host/Client build, hot plugin load, the right-sidebar `BrowserWorkbench` live panel, the Browser settings section registration, and read-only `browser_tabs` / `browser_live_view` / `browser_provider` calls; the full `verify:*` suite was not re-run in this round |
+| Still pending | First npm release; real macOS/Linux hardware verification |
+| Not claimed | DSH `0.3.0-rc.5` and earlier, macOS/Linux hardware, third-party browser plugins |
 
 ## What this plugin is
 
@@ -122,7 +122,7 @@ None of these has a panel UI, and this README no longer claims otherwise.
 
 ## Installation
 
-Requires Node.js `^22.19.0` or `>=24.0.0`, pnpm, and a DSH Web profile that starts cleanly.
+Requires Node.js `^24.22.3` or `>=26.13.1`, pnpm, and a DSH Web profile that starts cleanly.
 
 ### Build from source (the only reliable path today)
 
@@ -138,13 +138,13 @@ npm run build        # produces lib/index.mjs, lib/index.d.mts, lib/client.js an
 Pack it and add it to the profile:
 
 ```powershell
-npm pack             # produces dsh-browser-workbench-1.0.0-rc9.tgz
-dsh plugin --profile web add ./dsh-browser-workbench-1.0.0-rc9.tgz --ignore-scripts --config.auto-install-peers=false
+npm pack             # produces dsh-browser-workbench-1.0.0-rc11.tgz
+dsh plugin --profile web add ./dsh-browser-workbench-1.0.0-rc11.tgz --ignore-scripts --config.auto-install-peers=false
 ```
 
 You can also add the repository directory directly (`dsh plugin --profile web add <absolute path>`); after that, code changes only need `npm run build`, no reinstall.
 
-> The npm form `dsh plugin --profile web add dsh-browser-workbench@1.0.0-rc9` fails until the first publish, because the package is not on the registry.
+> The npm form `dsh plugin --profile web add dsh-browser-workbench@1.0.0-rc11` fails until the first publish, because the package is not on the registry.
 
 Enable it in the profile's `cordis.patch.yml`:
 
@@ -282,7 +282,7 @@ tests/             covers 13 domains (compat has no dedicated test dir yet)
 scripts/verify/    e2e verification scripts and local fixture site
 ```
 
-Source size: `src/` is 139 files and roughly 16.3k non-empty lines; `tests/` is 55 files and 171 cases. Architecture constraints live in [AGENTS.md](./AGENTS.md) and [DIRECTORY_SPECIFICATION.md](./DIRECTORY_SPECIFICATION.md).
+Source size: `src/` is 129 files and roughly 16.1k non-empty lines; `tests/` is 62 files and 202 cases. Architecture constraints live in [AGENTS.md](./AGENTS.md) and [DIRECTORY_SPECIFICATION.md](./DIRECTORY_SPECIFICATION.md).
 
 ## Development and verification
 
@@ -290,59 +290,59 @@ Three static gates must pass before a commit:
 
 ```powershell
 npm run typecheck    # tsc --noEmit, 0 errors
-npm test             # all 171 unit tests pass
+npm test             # all 202 unit tests pass
 npm run build        # tsdown, produces lib/index.mjs and lib/client.js
 ```
 
 When you need a real browser, run the relevant layer on demand (**nothing downloads Chromium implicitly**; supply a ready browser and the local fixture site yourself):
+
+Generate the HTTPS fixture certificate before the first `verify:managed` run with `powershell -File scripts/verify/make-fixture-certificate.ps1`.
 
 ```powershell
 npm run verify:tools       # runtime layer: 140 assertions over the 29 browser_* tools (real Chrome + fixture site)
 npm run verify:extensions  # extension layer: MV3 local install, registry persistence, start/stop/uninstall, popup, bad input (19)
 npm run verify:managed     # managed layer: executablePath/headless, three proxy modes, HTTPS CONNECT, offline install (16)
 npm run verify:sandbox     # boot a separate DSH_HOME instance and print the tokenised URL
-npm run verify:instance    # instance layer: client bundle, auth RPC round trip (10)
-npm run verify:panel       # panel layer: formal session -> settings binding -> live view (script still asserts the old composer menu and nine views; rewrite in progress)
+npm run verify:instance    # instance layer: Host/Client loading, right-sidebar entry, panel, settings section and localized copy (10)
+npm run verify:panel       # panel layer: real panel live view, address-bar navigation, display-mode switch (8; starts the browser through the authenticated RPC)
 npm run verify:config      # config layer: real runtime effect of 13 options
-npm run verify:rpc         # RPC/persistence layer: auth boundary, envelope contract, controller choice across reloads (16; some assertions still target the old UI, rewrite in progress)
-npm run verify:persist -- --phase=prepare   # claim the controller and record a marker
-npm run verify:persist -- --phase=verify    # re-check after a host restart (needs a fresh token)
+npm run verify:rpc         # RPC layer: auth boundary, Connection envelope, controller_overview/status (14)
 ```
 
-`scripts/verify/e2e-panel.mjs` and `scripts/verify/e2e-rpc.mjs` still assert the old composer menu and the nine-view panel, and both are being rewritten for the new UI; do not count those two layers as verified until they land. The rest of the layered verification record, the 7 real defects fixed this round, and the unreachable paths are documented in [VALIDATION.en.md](./VALIDATION.en.md) sections 14 and 15.
+The instance, panel, and RPC e2e scripts have been rewritten for the current live-only UI and pass in the isolated sandbox. `verify:persist` targets the removed controller-selection UI and no longer matches the current interface; it is not part of this round's regression. The remaining layered verification record, the defects fixed this round, and the unreachable paths are documented in [VALIDATION.en.md](./VALIDATION.en.md) sections 14, 15, 17, and 18.
 
 ### Verification results
 
 | Layer | Entry point | Result |
 | --- | --- | --- |
-| Static gates | `typecheck` / `test` / `build` | 0 errors / 171 passing / build clean |
-| Runtime | `verify:tools` | 145/145 |
+| Static gates | `typecheck` / `test` / `build` | 0 errors / 202 passing / build clean |
+| Runtime | `verify:tools` | 140/140 |
 | Instance | `verify:instance` | 10/10 |
-| Real UI panel | `verify:panel` | rewrite pending (old nine-view assertions no longer valid) |
+| Real UI panel | `verify:panel` | 8/8 |
 | Extensions | `verify:extensions` | 19/19 |
 | Managed launch + proxies/HTTPS | `verify:managed` | 16/16 |
 | Config | `verify:config` | 13/13 |
-| RPC | `verify:rpc` | rewrite pending (old composer-menu assertions) |
-| Persistence | `verify:persist` | prepare 7/7 + verify 5/5 |
+| RPC | `verify:rpc` | 14/14 |
+| Fresh Web profile | `dsh plugin add / boot / remove` | pass (isolated `verify-fresh`; after removal the plugin styles and entry points are gone) |
 
-The runtime layer uses real Chrome (`155.0.8059.85`) connected over `external-cdp` to the local fixture site. The numbers come from the run reports under `.sandbox/reports/` on this machine and will change when re-run elsewhere. Event recording (`browser_diagnose`'s Off / Rolling / Deep tiers) keeps a 180-second window by default (`retentionMs`); events older than the window are evicted per the retention policy. That is an algorithm boundary, not a long-soak stability test.
+The runtime layer uses real Chrome (`158.0.8127.109`) connected over `external-cdp` to the local fixture site. The numbers come from the run reports under `.sandbox/reports/` on this machine and will change when re-run elsewhere. Event recording (`browser_diagnose`'s Off / Rolling / Deep tiers) keeps a 180-second window by default (`retentionMs`); events older than the window are evicted per the retention policy. That is an algorithm boundary, not a long-soak stability test.
 
 ## Known boundaries
 
 These are real behaviours intentionally kept in this version, not TODOs:
 
 - **Managed launch is on the tool surface**: with the default `providerMode: auto`, `browser_provider`'s `managed` launches a dedicated persistent Chromium for this session (`isolated-persistent`), while `external-cdp` still attaches to an existing Chrome/Edge. `shared-persistent` (the `window.open` page-ownership branch) remains internal, and `isolated-managed` is only a type declaration with no assignment site. `executablePath`, `headless`, proxy, and Chromium download settings all apply to the automatic launch.
-- **Managed download metadata lags**: `KNOWN_ARCHIVES` in `src/provider/chromium-manager.ts` only lists `149.0.7827.55`, while playwright-core 1.64.1 expects `156.0.8078.4`; with missing metadata the download fails closed. That is a deliberate integrity policy, not a bug.
+- **Managed downloads use a pinned integrity table**: `KNOWN_ARCHIVES` in `src/provider/chromium-manager.ts` matches Chromium `156.0.8078.4` from the current playwright-core 1.64.1. Upgrading playwright-core requires adding the new sizes and md5 values; otherwise downloads stay fail-closed.
 - **`browser_live_view adaptive` needs the panel**: without an open panel there is no size report, so the call returns the recoverable `ADAPTIVE_SIZE_UNAVAILABLE`.
-- **Extension tools are read-only**: on the agent side `browser_extensions` exposes only the `list` action and reads a historical registry snapshot; there is no install or start/stop tool. The RPC surface also accepts `install` / `enable` / `disable` / `uninstall` / `apply` plus `open_popup` / `close_popup` (the client no longer ships an extension-management view), but in external CDP mode they only change the persisted registry (`uninstall` also deletes the unpacked directory) and mark entries as pending restart (`loaded:false`); nothing is loaded into the user's connected browser. The automatic launch path does not load extensions either. Installing extensions therefore still means operating the browser directly.
+- **Extension tools are read-only**: on the agent side `browser_extensions` exposes only the `list` action and reads a historical registry snapshot; there is no install or start/stop tool. The RPC surface also accepts `install` / `enable` / `disable` / `uninstall` / `apply` plus `open_popup` / `close_popup` (the client no longer ships an extension-management view); `install` accepts a Chrome Web Store URL/extension ID, a local `.crx`, or an unpacked directory. An automatically launched managed Chromium loads enabled extensions from the registry; external CDP mode only changes the persisted registry (`uninstall` also deletes the unpacked directory) and does not load anything into the user's connected browser.
 - **`subagentInteractive` defaults to `false`**: delegated sub-sessions are rejected when they call interactive tools such as navigation, clicking, or dialogs. The restriction assumes the tool is registered globally by this plugin or owned by an active session controller; registration is global by default now, so the restriction applies by default.
 - **Out of scope**: DRM, Native Messaging, Manifest V2, CAPTCHA/verification challenges, Passkey/WebAuthn, anti-automation policies on arbitrary sites, and the business correctness of the app under test.
 
 ## Compatibility
 
-Version `1.0.0-rc9` targets DSH `0.2.2-rc.5` and requires Cordis `~4.1.0`, Schemastery `~3.19.0`, and Node `^22.19.0 || >=24.0.0`. The earlier `1.0.0-rc8` was only aligned with DSH `0.2.1-rc.2` / `0.2.1-rc.3`, and `1.0.0-rc7` and previous releases only with DSH `0.1.x`; conclusions from those hosts do not carry over to `0.2.2-rc.5`.
+Version `1.0.0-rc11` targets DSH `0.4.0-rc.1` (declared as both `engines.dsh` and the peer range `^0.4.0-rc.1`) and requires Cordis `~4.3.0`, Schemastery `~3.21.0`, and Node `^24.22.3 || >=26.13.1`. `1.0.0-rc10` was only aligned with DSH `0.3.0-rc.2`, `1.0.0-rc9` with DSH `0.2.2-rc.5`, `1.0.0-rc8` with DSH `0.2.1-rc.2` / `0.2.1-rc.3`, and `1.0.0-rc7` and previous releases only with DSH `0.1.x`; conclusions from those hosts do not carry over to `0.4.0-rc.1`.
 
-Measured on Windows with Node 22.x, pnpm 11.x, and real Chrome; macOS, Linux, and other Chromium builds have not been tested on hardware.
+Measured on Windows with Node 24.22.3, pnpm 11.28.5, and DSH Desktop 0.4.0-rc.1; macOS, Linux, and other Chromium builds have not been tested on hardware.
 
 Candidate status is defined by the external candidate-identity file and the tarball digest; the description in this repository alone cannot prove that a version has a Git tag, a GitHub Release, or an npm publication.
 

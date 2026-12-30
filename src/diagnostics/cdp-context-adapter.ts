@@ -279,11 +279,10 @@ export class CdpContextAdapter {
 
   contextForFrame(frame: Frame): EvidenceContextIdentity {
     if (frame.parentFrame() === null) return this.registry.frameContext(this.options.sessionKey, this.mainFrameId)
-    const snapshot = this.registry.snapshot(this.options.sessionKey)
+    const frames = this.registry.attachedFrames(this.options.sessionKey)
     const parent = frame.parentFrame()
     const parentContext = parent === null ? {} : this.contextForFrame(parent)
-    const candidates = snapshot.frames.filter(value => value.attached
-      && !value.mainFrame
+    const candidates = frames.filter(value => !value.mainFrame
       && value.url === frame.url()
       && (frame.name() === '' || value.name === undefined || value.name === frame.name())
       && (parentContext.frameId === undefined || value.parentFrameId === parentContext.frameId))
@@ -291,31 +290,63 @@ export class CdpContextAdapter {
   }
 
   contextForUrl(url: string): EvidenceContextIdentity {
-    const scripts = this.scriptContexts.get(url) ?? []
-    if (scripts.length === 1) return scripts[0] ?? {}
-    const resources = this.resourceContexts.get(url) ?? []
-    if (resources.length === 1) return resources[0] ?? {}
+    const active = (identity: EvidenceContextIdentity): boolean => {
+      if (identity.executionContextId !== undefined) {
+        const context = this.registry.executionContext(this.options.sessionKey, identity.executionContextId)
+        return context.executionContextId !== undefined
+          && (identity.frameId === undefined || context.frameId === identity.frameId)
+      }
+      if (identity.frameId !== undefined) {
+        const frame = this.registry.frameContext(this.options.sessionKey, identity.frameId)
+        return frame.frameId !== undefined
+          && frame.frameDocumentGeneration === identity.frameDocumentGeneration
+          && (identity.targetId === undefined || frame.targetId === identity.targetId)
+      }
+      return true
+    }
+    const candidates = [
+      ...(this.scriptContexts.get(url) ?? []),
+      ...(this.resourceContexts.get(url) ?? []),
+    ].filter(active)
+    const unique = new Map(candidates.map(identity => [
+      [identity.targetId, identity.frameId, identity.frameDocumentGeneration, identity.executionContextId, identity.worldType].join('|'),
+      identity,
+    ]))
+    if (unique.size === 1) return unique.values().next().value ?? {}
     return this.registry.uniqueFrameContext(this.options.sessionKey, this.options.viewId, url)
   }
 
   registerResource(url: string, identity: EvidenceContextIdentity): void {
     if (url === '' || identity.targetId === undefined) return
-    const values = this.resourceContexts.get(url) ?? []
+    const values = (this.resourceContexts.get(url) ?? []).filter(value => !this.isStale(value))
     const duplicate = values.some(value => value.targetId === identity.targetId
       && value.frameId === identity.frameId
       && value.frameDocumentGeneration === identity.frameDocumentGeneration)
     if (!duplicate) values.push(identity)
+    if (values.length > 16) values.splice(0, values.length - 16)
     this.resourceContexts.set(url, values)
   }
 
   registerScript(url: string, identity: EvidenceContextIdentity): void {
     if (url === '' || identity.targetId === undefined) return
-    const values = this.scriptContexts.get(url) ?? []
+    const values = (this.scriptContexts.get(url) ?? []).filter(value => !this.isStale(value))
     const duplicate = values.some(value => value.executionContextId === identity.executionContextId
       && value.frameId === identity.frameId
       && value.frameDocumentGeneration === identity.frameDocumentGeneration)
     if (!duplicate) values.push(identity)
+    if (values.length > 16) values.splice(0, values.length - 16)
     this.scriptContexts.set(url, values)
+  }
+
+  private isStale(identity: EvidenceContextIdentity): boolean {
+    if (identity.executionContextId !== undefined) {
+      return this.registry.executionContext(this.options.sessionKey, identity.executionContextId).executionContextId === undefined
+    }
+    if (identity.frameId !== undefined) {
+      const frame = this.registry.frameContext(this.options.sessionKey, identity.frameId)
+      return frame.frameId === undefined || frame.frameDocumentGeneration !== identity.frameDocumentGeneration
+    }
+    return false
   }
 
   mainContext(): EvidenceContextIdentity {

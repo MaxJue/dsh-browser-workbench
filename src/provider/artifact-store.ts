@@ -10,6 +10,31 @@ export interface ArtifactReference {
   createdAt: number
 }
 
+export type ArtifactReadEncoding =
+  | { encoding: 'utf8'; text: string }
+  | { encoding: 'base64'; base64: string }
+
+/**
+ * Keep artifact reads inside the tool-output budget. Base64 expands by 4/3, so
+ * the byte budget is 75% of the configured character cap.
+ */
+export function artifactReadByteLimit(requested: number | undefined, maxOutputChars: number): number {
+  const characterBudget = Number.isFinite(maxOutputChars) ? Math.max(Math.floor(maxOutputChars), 1) : 1
+  const ceiling = Math.max(1, Math.floor((characterBudget * 3) / 4))
+  if (requested === undefined || !Number.isFinite(requested)) return ceiling
+  return Math.min(Math.max(Math.floor(requested), 1), ceiling)
+}
+
+/** Tool outputs must be lossless JSON; binary buffers are encoded instead of embedded. */
+export function encodeArtifactReadData(data: Uint8Array): ArtifactReadEncoding {
+  const buffer = Buffer.from(data)
+  const text = buffer.toString('utf8')
+  const isText = !buffer.includes(0) && Buffer.from(text, 'utf8').equals(buffer)
+  return isText
+    ? { encoding: 'utf8', text }
+    : { encoding: 'base64', base64: buffer.toString('base64') }
+}
+
 interface ArtifactRecord extends ArtifactReference {
   path: string
   sessionKey: string
@@ -26,11 +51,13 @@ function safeSession(value: string): string {
 export class ArtifactStore {
   private readonly records = new Map<string, ArtifactRecord>()
   private sequence = 1
+  private readonly root: string
+  private readonly maxBytes: number
 
-  constructor(
-    private readonly root: string,
-    private readonly maxBytes: number,
-  ) {}
+  constructor(root: string, maxBytes: number) {
+    this.root = root
+    this.maxBytes = maxBytes
+  }
 
   private async target(sessionKey: string, name: string): Promise<{ artifactId: string; path: string; name: string }> {
     const artifactId = `a${Date.now().toString(36)}-${this.sequence++}`

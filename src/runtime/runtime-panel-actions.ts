@@ -14,6 +14,12 @@ function asData(value: unknown): ToolOutput['data'] {
 }
 
 export class BrowserRuntimePanelActions extends BrowserRuntimeToolActions {
+  activeSessionCount(): number {
+    return [...this.state.sessions.values()]
+      .filter(session => session.providerBinding.kind !== 'disconnected' && session.provider !== 'disconnected')
+      .length
+  }
+
   async panelLiveView(sessionId: string, input: BrowserLiveViewInput): Promise<ToolOutput> {
     const session = this.sessionById(sessionId)
     if (session === undefined) return { ok: false, action: 'live_view', data: asData({ code: 'BROWSER_SESSION_NOT_READY', recoverable: true, message: 'browser session is not ready' }) }
@@ -194,7 +200,7 @@ export class BrowserRuntimePanelActions extends BrowserRuntimeToolActions {
         const url = assertUrlAllowed(this.config, candidate)
         await view.page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 })
       } else fail('INVALID_ARGS', `unknown browser panel tab action ${JSON.stringify(input.action)}`)
-      if (view.page.url() !== 'about:blank') assertUrlAllowed(this.config, view.page.url())
+      await this.verifyViewUrl(view)
       await activate(view)
       return { ok: true, action: 'panel_tabs', viewId: view.viewId, data: asData({ action: input.action, changed: true, title: await view.page.title().catch(() => ''), url: view.page.url() }) }
     })
@@ -452,23 +458,32 @@ export class BrowserRuntimePanelActions extends BrowserRuntimeToolActions {
   // 调用方（Controller）据此向用户报告“没有正在使用的资源”，不再伪装成释放成功。
   async disposeSession(identity: Pick<Identity, 'sessionId' | 'sessionCreatedAt'>): Promise<boolean> {
     const key = `${identity.sessionId}@${identity.sessionCreatedAt}`
-    let session: SessionState | undefined
+    const pendingKey = pendingSessionKey(identity.sessionId)
+    const keys = key === pendingKey ? [key] : [key, pendingKey]
+    const removed: SessionState[] = []
     await this.queueSharedContext(async () => {
-      session = this.state.sessions.get(key)
-      if (session === undefined) return
-      this.state.sessions.delete(key)
-      await this.queueSessions([session], () => this.cleanupProvider(session as SessionState))
+      const sessions = keys
+        .map(candidate => this.state.sessions.get(candidate))
+        .filter((candidate): candidate is SessionState => candidate !== undefined)
+      for (const session of sessions) this.state.sessions.delete(session.key)
+      if (sessions.length > 0) {
+        await this.queueSessions(sessions, () => Promise.all(sessions.map(session => this.cleanupProvider(session))))
+      }
+      removed.push(...sessions)
     })
-    if (session === undefined) return false
-    await this.artifacts.removeSession(key)
-    this.debugSessions.stop(key)
-    this.journal.clearSession(key)
-    this.contextIdentities.invalidateSession(key)
-    this.recorder.disposeSession(key)
-    this.inputTraces.clearSession(key)
-    this.builds.clearSession(key)
-    this.applications.clearSession(key)
-    await rm(join(this.config.artifactRoot, key.replace(/[^\w.-]/g, '_')), { recursive: true, force: true })
+    if (removed.length === 0) return false
+    for (const session of removed) {
+      const sessionKey = session.key
+      await this.artifacts.removeSession(sessionKey)
+      this.debugSessions.stop(sessionKey)
+      this.journal.clearSession(sessionKey)
+      this.contextIdentities.invalidateSession(sessionKey)
+      this.recorder.disposeSession(sessionKey)
+      this.inputTraces.clearSession(sessionKey)
+      this.builds.clearSession(sessionKey)
+      this.applications.clearSession(sessionKey)
+      await rm(join(this.config.artifactRoot, sessionKey.replace(/[^\w.-]/g, '_')), { recursive: true, force: true })
+    }
     return true
   }
 
@@ -497,4 +512,3 @@ export class BrowserRuntimePanelActions extends BrowserRuntimeToolActions {
     await this.artifacts.dispose()
   }
 }
-

@@ -53,6 +53,14 @@ test('rejects popup URLs that escape the extension origin', async () => {
   await assert.rejects(openExtensionPopup(dependencies), error => error.code === 'POLICY_DENIED')
 })
 
+test('rejects non-extension and cross-extension popup URLs', async () => {
+  for (const actionPopup of ['//other-extension/popup.html', 'data:text/html,hi', 'javascript:alert(1)', 'file:///tmp/popup.html']) {
+    const { dependencies } = setup()
+    dependencies.extension.actionPopup = actionPopup
+    await assert.rejects(openExtensionPopup(dependencies), error => error.code === 'POLICY_DENIED', actionPopup)
+  }
+})
+
 test('cleans popup state and closes the page when navigation fails', async () => {
   const { calls, session, dependencies } = setup({ gotoError: true })
 
@@ -69,4 +77,3 @@ test('requires an enabled extension popup', async () => {
 
   await assert.rejects(openExtensionPopup(dependencies), error => error.code === 'EXTENSION_NOT_LOADED')
 })
-

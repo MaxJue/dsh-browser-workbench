@@ -1,5 +1,72 @@
 # DSH BrowserWorkbench Release Notes
 
+## Version 1.0.0-rc11
+
+### Overview
+
+`dsh-browser-workbench` version `1.0.0-rc11` raises host compatibility from DSH `0.3.0-rc.2` to DSH `0.4.0-rc.1`. It is a host-compatibility upgrade; plugin behavior is unchanged.
+
+---
+
+### Host Compatibility Changes
+
+- **DSH compatibility raised to `^0.4.0-rc.1`**: `engines.dsh` and every direct `@deepseek-ai/dsh-*` peer now declare the `^0.4.0-rc.1` range, and all direct DSH development dependencies are pinned to `0.4.0-rc.1`.
+- **Cordis `~4.3.0` / Schemastery `~3.21.0`**: aligned with the `0.4.0-rc.1` host dependency graph; Cordis include/loader/group move to `1.3.0`.
+- **`@deepseek-ai/dsh-session-data` kept as a dev dependency**: it remains a transitive peer of `dsh-agent` and `dsh-session-projection`; the pin keeps `pnpm peers check` clean. The plugin does not import it directly, so it is not a runtime peer.
+- **LLM type-map declaration moved**: `src/compat/dsh-message.ts` now augments `@deepseek-ai/dsh-llm/types` (`MessageSourceMap`) instead of the package root, per the `v0.4.0-alpha.3` upgrade guide; `createUserMessage` still imports from `@deepseek-ai/dsh-llm`.
+- **Cordis associated service key migrated**: the client plugin declares `uiSession:sessionStatus` instead of `uiSession.sessionStatus` (`v0.4.0-alpha.1` guide); property access (`ctx.uiSession.sessionStatus`) is unchanged.
+- **Other upgrade-guide items reviewed**: the guides between `0.3.0-rc.5` and `0.4.0-rc.1` also cover agent creation, Cordis event options, workspaces, Workspace Files locations, session search, Forge domains, the timer service key, Jobs detach, PTC execution mode, client command composition, Conversation scroll marks, transcript width variables, session-stop payloads, auxiliary models, and compaction pressure. BrowserWorkbench does not use those changed surfaces (`agentCarrier` / `ctx.agentLoop.create`, boolean `ctx.on(..., true)` options, `timer`, Forge, session search, Workspace / Workspace Files, PTC runtime, Jobs, or chat-transcript width variables).
+- **Runtime surfaces revalidated on `0.4.0-rc.1`**: the loader composes the `browser-tools` entry from `cordis.patch.yml` and it is `active`; the right-sidebar `BrowserWorkbench` panel renders the live view; the client `settings.section` `browser` entry and `sidebar.right.pane.tab` `dsh-browser-workbench/browser` entry are both `active`; `browser_tabs`, `browser_live_view status`, and `browser_provider list` succeed against the managed provider.
+
+### Verification
+
+- Strict typecheck against DSH `0.4.0-rc.1` types: 0 errors; unit tests: 202/202 pass; production Host/Client build succeeds.
+- DSH Desktop `0.4.0-rc.1`: the profile bundle no longer reports `incompatible-version`; the Host plugin entry and both Client registrations are active; the live panel is visible.
+- Not re-run in this round: `verify:tools`, `verify:config`, `verify:extensions`, `verify:managed`, `verify:instance`, `verify:panel`, `verify:rpc`, `verify:persist`, and `check-public-package`; earlier host records remain in [VALIDATION.md](./VALIDATION.md).
+
+---
+
+## Version 1.0.0-rc10
+
+### Overview
+
+`dsh-browser-workbench` version `1.0.0-rc10` moves the plugin from DSH `0.2.2-rc.5` to DSH `0.3.0-rc.2` and includes the 2026-12 audit fix round.
+
+---
+
+### Host Compatibility Changes
+
+- **DSH compatibility raised to `^0.3.0-rc.2`**: `engines.dsh` and every direct `@deepseek-ai/dsh-*` peer now declare the rc.2 range, and all development dependencies are pinned to `0.3.0-rc.2`.
+- **Cordis `~4.2.0` / Schemastery `~3.20.0`**: aligned with the rc.2 host dependency graph.
+- **Tool registry migration**: DSH `0.3.0-rc.2` removes `ctx.tools.schemas()`; the plugin now checks installed and per-Agent browser tools through `ctx.tools.getAll()` and `ctx.tools.getAll(agent)`. Tool definitions, approval policy, and Session scoping are unchanged.
+- **Node requirement raised**: `^24.22.3 || >=26.13.1`, matching DSH `0.3.0-rc.2`.
+- **Agent and Session APIs revalidated**: `ctx.agents`, `ctx.sessions`, `ctx.attachments`, `ctx.permissionPresets`, `agent/created`, `agent/disposed`, `tools/pre-execute`, and `agent/pre-step` remain valid; the `dsh-session-store` / `dsh-session-data` split needs no plugin change because the plugin does not construct Session data.
+- **Client Session status injection**: the client plugin now injects `uiSession.sessionStatus` before reading it, and adds `@deepseek-ai/dsh-client-ui-session-status` to `dsh.client.inject`, peerDependencies, and devDependencies.
+- **Client type specifiers and React 19**: the `@deepseek-ai/dsh-client-ui-slots` type import moves to its `/client` entry, and the React peer range is raised to `^19.3.1`.
+- **Loader patch dialect revalidated**: `cordis.patch.yml` still produces the `browser-tools` entry under loader 1.2.0.
+
+### Audit Fixes (2026-12)
+
+- **Diagnostics and artifacts**: checkpoints now carry the full debug-session event window for Compare; `browser_profile artifact_read` returns bounded UTF-8/base64 JSON instead of a Buffer; context/application/build identities are kept current across navigation.
+- **Security boundaries**: IPv6 loopback/private targets are covered by the URL policy; disallowed post-navigation URLs are blanked; approval and non-interactive subagent rules cover debugger access, tab state, and evidence clearing; console, debugger, and diagnostic URLs are redacted.
+- **Lifecycle and provider**: Provider switches and persistent restarts recover to `disconnected` on failure; the fallback controller is disposed with the plugin; pending Sessions and damaged profile JSON no longer leak or block startup.
+- **Client**: live viewport callbacks are stable; input errors and address-bar edits are handled correctly; pointer release, wheel handling, split-resize cleanup, multi-panel session tracking, and theme tokens were fixed. Visible guide, panel, and settings copy now goes through the Client locale service with registered `zh`/`en` dictionaries.
+- **Packaging and extensions**: Chromium archive integrity metadata now matches playwright-core 1.64.1; extension install accepts CWS URLs, local `.crx` files and unpacked directories, and popup origin checks reject non-extension URLs; plugin locale metadata and icon were added.
+- **Removed**: the settings navigation icon DOM patch was removed; the plugin no longer rewrites host navigation rows.
+- **Maintainability and verification**: extracted the diagnostics source-map resolver, removed the `runtime.ts` / `runtime-actions.ts` forwarding shims, rewrote the instance, panel, and RPC e2e scripts for the current live-only UI, and added a reproducible HTTPS fixture-certificate generator for `verify:managed`.
+
+### Verification
+
+- Strict typecheck: 0 errors.
+- Unit tests: 202/202 pass on Node 24.22.3 (`node --experimental-strip-types --test tests/**/*.test.mjs`).
+- Production build: `lib/index.mjs`, `lib/index.d.mts`, and `lib/client.js` build cleanly.
+- `verify:tools`: 140/140; `verify:config`: 13/13; `verify:extensions`: 19/19; `verify:managed`: 16/16; `verify:instance`: 10/10; `verify:panel`: 8/8; `verify:rpc`: 14/14; package tarball check: 23/23 entries byte-identical.
+- Isolated `verify` Profile on DSH `0.3.0-rc.2`: Host and Client load, right-sidebar guide card and panel render, the settings Browser section renders, and the panel reaches a live frame, address-bar navigation, and display-mode switching through the real UI without console or page errors; the instance checks pass in both `zh-CN` and `en-US`.
+- Fresh DSH Web Profile: installing the local package through `dsh plugin --profile verify-fresh add` and booting the profile loads the plugin; removing it via the same CLI removes the dependency and bundle entry, and a subsequent boot shows no plugin styles or UI entries.
+- Not proven for rc10: `verify:persist` (the controller-selection UI it targets was removed), and macOS/Linux hardware acceptance.
+
+---
+
 ## Version 1.0.0-rc9
 
 ### Overview
@@ -120,7 +187,7 @@ During end-to-end sandbox verification and real UI replay, the following 7 issue
 - **`disabled` mode**: no browser tools are registered, `controller_status` answers `registrationMode: 'disabled'`, `mode: 'unselected'`, `blockers: ['browser-tools-disabled']`, and every session-level endpoint returns the same "当前已停用 DSH BrowserWorkbench，浏览器面板不可用" error. Switching back to `workbench` restores everything.
 - **`externalCdpEndpoint` + auto-connect**: new `externalCdpEndpoint: z.string()` option; `toolRegistrationMode` becomes `global | session-select | disabled` (default `global`). `ensureAutoProvider` in `src/runtime/runtime-core-foundation.ts` connects the configured endpoint with `externalCdpTimeoutMs` when `providerMode === 'external'`, stores `providerBinding = { kind: 'external-cdp', ...endpoint }`, and raises `PROVIDER_UNAVAILABLE` on failure.
 - **RPC surface**: added `controller_overview` (no session required; returns `registrationMode`, `configuredMode`, `configurable`, `configurableMessage?`, `providerMode`, `choice`, `endpoint?`, and `sessions` from the new `BrowserController.list()`), added `controller_set_browser_choice ({ choice, endpoint? })`, and **removed** `controller_set_registration_mode`.
-- **Settings navigation icon**: `src/client/settings-nav-icon.ts` swaps the host's fixed gear icon on the "浏览器" settings row for a browser-window icon, using a `MutationObserver`, the `data-dsh-browser-nav-icon` marker, and a mask-based SVG `::before` (same approach as the community `dshmarket` plugin).
+- **Settings navigation icon**: `src/client/settings-nav-icon.ts` swaps the host's fixed gear icon on the "浏览器" settings row for a browser-window icon, using a `MutationObserver`, the `data-dsh-browser-nav-icon` marker, and a mask-based SVG `::before` (same approach as the community `dshmarket` plugin). **Removed in rc10; the plugin no longer modifies host navigation DOM.**
 - **Docs & screenshots**: README screenshots refreshed for the new entry card, the live-only panel, and the settings section in both binding states (`assets/browser-workbench-entry.png`, `panel.png`, `settings.png`, `settings-existing.png`).
 - **Gates**: `typecheck` 0 errors, `npm test` 171/171, `npm run build` clean. `verify:panel` and `verify:rpc` are pending rewrite and are not claimed as passing.
 
@@ -138,10 +205,9 @@ During end-to-end sandbox verification and real UI replay, the following 7 issue
 
 | Component | Supported Version Range |
 | --- | --- |
-| DeepSeek Harness (DSH) | `0.2.2-rc.5` (peer range: `^0.2.2-rc.5`) |
-| Cordis | `~4.1.0` |
-| Schemastery | `~3.19.0` |
-| React | `^18.2.0 \|\| ^19.0.0` |
-| Node.js | `^22.19.0 \|\| >=24.0.0` |
+| DeepSeek Harness (DSH) | `0.3.0-rc.5` (peer range: `^0.3.0-rc.5`) |
+| Cordis | `~4.2.1` |
+| Schemastery | `~3.20.1` |
+| React | `^19.3.1` |
+| Node.js | `^24.22.3 \|\| >=26.13.1` |
 | Package Manager | `pnpm` (>= 9.x, tested with pnpm 11.x) |
-

@@ -166,6 +166,32 @@ function parseCrx(buffer: Buffer, expectedId: string): CrxPackage {
   throw new Error(`CRX version ${version} is not supported`)
 }
 
+/** Read the signed extension ID from a CRX2/CRX3 header so local packages can be verified against it. */
+export function extensionIdFromCrxPackage(buffer: Buffer): string {
+  if (buffer.length > MAX_CRX_BYTES) throw new Error(`extension package exceeds ${MAX_CRX_BYTES} bytes`)
+  if (buffer.length < 12 || buffer.subarray(0, 4).toString('ascii') !== 'Cr24') throw new Error('extension package is not a CRX file')
+  const version = buffer.readUInt32LE(4)
+  if (version === 2) {
+    const publicKeyLength = buffer.readUInt32LE(8)
+    const signatureLength = buffer.readUInt32LE(12)
+    const zipOffset = 16 + publicKeyLength + signatureLength
+    if (zipOffset >= buffer.length) throw new Error('CRX2 payload is incomplete')
+    return extensionIdFromPublicKey(buffer.subarray(16, 16 + publicKeyLength))
+  }
+  if (version === 3) {
+    const headerLength = buffer.readUInt32LE(8)
+    const headerEnd = 12 + headerLength
+    if (headerEnd >= buffer.length) throw new Error('CRX3 payload is incomplete')
+    const fields = protoFields(buffer.subarray(12, headerEnd))
+    const signedHeader = fields.find(field => field.number === 10000 && field.data !== undefined)?.data
+    if (signedHeader === undefined) throw new Error('CRX3 signed header is missing')
+    const crxId = protoFields(signedHeader).find(field => field.number === 1 && field.data !== undefined)?.data
+    if (crxId === undefined || crxId.length !== 16) throw new Error('CRX3 extension ID is invalid')
+    return extensionIdFromBytes(crxId)
+  }
+  throw new Error(`CRX version ${version} is not supported`)
+}
+
 function findEndOfCentralDirectory(zip: Buffer): number {
   const minimum = Math.max(0, zip.length - 65557)
   for (let offset = zip.length - 22; offset >= minimum; offset -= 1) {
@@ -269,7 +295,7 @@ export function chromeWebStoreExtensionId(value: string): string {
   return extensionId
 }
 
-export async function installChromeWebStorePackage(packageData: Buffer, extensionId: string, target: string, sourceUrl: string): Promise<{ extensionId: string; name: string; version: string; sourceUrl: string }> {
+export async function installChromeWebStorePackage(packageData: Buffer, extensionId: string, target: string, sourceUrl: string): Promise<{ extensionId: string; name: string; version: string; sourceUrl: string; actionPopup?: string }> {
   const crx = parseCrx(packageData, extensionId)
   await rm(target, { recursive: true, force: true })
   try {

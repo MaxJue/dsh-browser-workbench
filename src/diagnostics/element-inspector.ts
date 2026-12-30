@@ -169,7 +169,9 @@ export async function inspectElement(
       ? {
           rendererType: 'canvas' as const,
           capabilityLevel: 'surface-only' as const,
-          contextType: (node.getContext('2d') !== null ? '2d' : 'unknown') as '2d' | 'unknown',
+          // getContext('2d') would create and lock the canvas to a 2D context,
+          // so a read-only inspection cannot safely discover the context type.
+          contextType: 'unknown' as const,
           cssWidth: rect.width,
           cssHeight: rect.height,
           backingWidth: node.width,
@@ -306,6 +308,9 @@ export async function refreshApplications(
   applications: ApplicationRegistry,
   builds: BuildRegistry,
 ): Promise<ApplicationIdentity[]> {
+  // Rebuild the active set from the current document instead of only upserting;
+  // otherwise removed iframes and renamed/title-changed shells stay active forever.
+  applications.deactivateView(session.key, view.viewId)
   const contextTopology = view.cdp?.contextAdapter?.isEnabled() ? view.cdp.contextAdapter.snapshot() : undefined
   const mainFrame = contextTopology?.frames.find(frame => frame.mainFrame && frame.viewId === view.viewId)
   const shell = applications.upsert(session.key, {
@@ -390,4 +395,3 @@ export async function elementApplication(
     : applicationList.find(value => value.rootSelector === selector && value.active)
   return application === undefined ? undefined : { applicationId: application.applicationId, kind: application.kind, name: application.name, confidence: application.confidence }
 }
-

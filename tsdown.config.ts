@@ -19,6 +19,7 @@ const productionDependencies = new Set([
   '@deepseek-ai/dsh-client-ui-layout',
   '@deepseek-ai/dsh-client-ui-renderer',
   '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-ui-slots/client',
   '@deepseek-ai/dsh-llm',
   '@deepseek-ai/dsh-session',
   '@deepseek-ai/dsh-tools',
@@ -35,6 +36,7 @@ const clientExternals = new Set([
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-ui-slots/client',
   '@deepseek-ai/dsh-client-ui-primitives',
 ])
 
@@ -69,7 +71,7 @@ const client: UserConfig = {
   outDir: 'lib',
   format: 'cjs',
   platform: 'browser',
-  target: 'node22.19.0',
+  target: 'es2022',
   dts: false,
   sourcemap: true,
   clean: false,
@@ -128,11 +130,14 @@ const client: UserConfig = {
           .map(([local, value]) => [local, value.name]),
       )
       const css = result.code.toString()
-      const tagId = `${PLUGIN_ID}/panel.module.css`
+      // Stable per-module id: CSS modules are evaluated once per module
+      // generation, so replacing the previous tag keeps Client HMR in sync.
+      const tagId = `${PLUGIN_ID}/${stablePath}`
       return [
         `const css = ${JSON.stringify(css)};`,
         `const tagId = ${JSON.stringify(tagId)};`,
-        'if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {',
+        'if (typeof document !== "undefined") {',
+        '  for (const previous of document.querySelectorAll("style[data-plugin-css=" + JSON.stringify(tagId) + "]")) previous.remove();',
         '  const tag = document.createElement("style");',
         `  tag.dataset.plugin = ${JSON.stringify(PLUGIN_ID)};`,
         '  tag.dataset.pluginCss = tagId;',

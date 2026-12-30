@@ -67,3 +67,39 @@ test('mutations still reject an unknown session', () => {
     confidence: 'confirmed',
   }), /context identity session is not active/)
 })
+
+test('a new document detaches execution contexts from the previous document', () => {
+  const registry = started()
+  registry.upsertFrame({
+    sessionKey: 'session-key',
+    viewId: 'v1',
+    frameId: 'F1',
+    targetId: 'T1',
+    mainFrame: true,
+    url: 'https://example.test/a',
+    loaderId: 'L1',
+    documentCommitted: true,
+  })
+  registry.upsertExecutionContext('session-key', {
+    executionContextId: 7,
+    targetId: 'T1',
+    frameId: 'F1',
+    viewId: 'v1',
+    worldType: 'main',
+    attached: true,
+    confidence: 'confirmed',
+  })
+  assert.equal(registry.executionContext('session-key', 7).frameDocumentGeneration, 1)
+
+  registry.upsertFrame({
+    sessionKey: 'session-key',
+    viewId: 'v1',
+    frameId: 'F1',
+    targetId: 'T1',
+    mainFrame: true,
+    url: 'https://example.test/b',
+    loaderId: 'L2',
+    documentCommitted: true,
+  })
+  assert.deepEqual(registry.executionContext('session-key', 7), {})
+})

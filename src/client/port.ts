@@ -48,6 +48,8 @@ export interface BrowserBindingOverview {
   /** 不可写时的原因。 */
   configurableMessage?: string
   sessions: BrowserBindingOverviewEntry[]
+  /** 全局注册模式下没有 controller，用运行时计数展示正在使用的 Session。 */
+  activeSessionCount?: number
 }
 
 export interface Port {

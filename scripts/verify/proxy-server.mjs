@@ -49,6 +49,7 @@ export function startProxyServer(options = {}) {
   })
 
   server.on('connect', (request, socket, head) => {
+    socket.on('error', () => {})
     sockets.add(socket)
     socket.once('close', () => sockets.delete(socket))
     const target = request.url ?? ''

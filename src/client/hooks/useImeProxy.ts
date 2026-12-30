@@ -3,6 +3,7 @@ import type { BrowserSplitViewPane, BrowserUserInput } from '../../domain/protoc
 import { extractModifiers } from '../utils/modifiers.ts'
 import { encodeClipboardFile, validateClipboardLimits } from '../utils/clipboard.ts'
 import type { LiveIdentity } from './usePointerGestures.ts'
+import type { BrowserTranslate } from '../locale.ts'
 
 /**
  * 实况画面没有可聚焦的真实输入框，所以在面板里放一个 1px 的透明 textarea 当输入法代理。
@@ -16,6 +17,7 @@ export function useImeProxy(
   liveIdentity: (pane?: BrowserSplitViewPane) => LiveIdentity | undefined,
   runInput: (input: BrowserUserInput) => Promise<unknown>,
   setError: (error?: string) => void,
+  t: BrowserTranslate,
 ) {
   const imeProxyRef = useRef<HTMLTextAreaElement>(null)
   const imePaneRef = useRef<BrowserSplitViewPane | undefined>(undefined)
@@ -68,7 +70,7 @@ export function useImeProxy(
       event.preventDefault()
       event.stopPropagation()
       event.currentTarget.value = ''
-      setError(validation.error)
+      setError(t('errors.clipboardLimit'))
       return
     }
 

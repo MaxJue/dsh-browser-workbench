@@ -32,12 +32,12 @@ This repository enforces strict domain-driven modularity, strict file-size limit
    - Use `useId` for accessible labels and inputs.
 
 7. **DSH Compatibility**:
-   - Declare `@deepseek-ai/dsh-*` peer dependencies using flexible ranges (e.g. `"^0.2.2-rc.5"` for the current host generation).
+   - Declare `@deepseek-ai/dsh-*` peer dependencies using flexible ranges (e.g. `"^0.4.0-rc.1"` for the current host generation).
    - Manage packages with `pnpm` and commit `pnpm-lock.yaml`.
 
 8. **Mandatory Quality Gates**:
    - `npm run typecheck` must pass with 0 errors.
-   - `npm test` must pass all tests (171/171 pass).
+   - `npm test` must pass all tests (202/202 pass).
    - `npm run build` must generate valid bundles.
 
 For the comprehensive specification, see [`DIRECTORY_SPECIFICATION.md`](./DIRECTORY_SPECIFICATION.md).

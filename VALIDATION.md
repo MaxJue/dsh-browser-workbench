@@ -8,25 +8,26 @@
 
 > 2026-10-26 更新：客户端面板已收敛为单一实况视图，剥离人工接管（Takeover）机制，保留纯观察实况；composer 绑定控件删除，新增设置页三态绑定、`disabled` 模式、`externalCdpEndpoint` 与外部 CDP 自动连接，工具收敛至 29 个，单测为 173 项全绿。第十四、十五节中涉及「9 视图」「控制器菜单」「composer 控件」「人工接管」的结论已失效，逐项标注见第十六节。
 
+> 2026-12 修复轮：修复诊断 Compare 增量窗口、artifact 输出、Provider 切换失败状态、IPv6/重定向策略、脱敏、审批与子代理策略、扩展安装/弹窗、主题 token、实况输入/视口与多面板控制等审核问题；单测现在的权威数量为 202，历史章节中的 171/173/178 仅代表当次记录。隔离 sandbox Profile 与真实 Chromium `verify:tools` 已重跑，结果见文末。
+
 候选状态以外部候选身份文件和 tarball 摘要为准。本文描述测试结果，不能单独证明某个版本已经完成 Git Tag、GitHub Release 或 npm 发布。
 
 ## 测试对象
 
 ```text
 package: dsh-browser-workbench
-version: 1.0.0-rc9
-DSH compatibility target: 0.2.2-rc.5
-0.2.2-rc.5 validation: strict typecheck, 173 unit tests, production build, 29-tool Chromium regression (140/140 checks), isolated DSH Web profile boot
-full browser runtime validation: 29-tool regression passed; fresh DSH Web Profile lifecycle and UI acceptance pending
-Node.js: 24.x
-package manager: pnpm 11.x
+version: 1.0.0-rc11
+DSH compatibility target: 0.4.0-rc.1
+0.4.0-rc.1 validation: strict typecheck, 202 unit tests, production build, DSH Desktop load and right-sidebar panel activation, read-only browser tool calls
+Node.js: 24.22.3
+package manager: pnpm 11.28.5
 ```
 
-RC9 的直接 DSH peers 声明为 `^0.2.2-rc.5`，Cordis 为 `~4.1.0`，Schemastery 为 `~3.19.0`，`@deepseek-ai/dsh-error` 作为类型依赖显式加入。旧版 `0.1.x`、`0.2.1.x` 兼容范围不再声明。
+RC11 的 `engines.dsh` 与直接 DSH peers 都声明为 `^0.4.0-rc.1`，Cordis 为 `~4.3.0`，Schemastery 为 `~3.21.0`，Node 要求为 `^24.22.3 || >=26.13.1`。旧版 `0.3.0-rc.5` 及更早的兼容范围不再声明。
 
-DSH `0.2.2-rc.5` 把 `HarnessError` 基类迁到独立的 `@deepseek-ai/dsh-error` 包，并把 Cordis 升到 `~4.1.0`、Schemastery 升到 `~3.19.0`。BrowserWorkbench 仍通过 Connection 的认证精确 Fetch Route 暴露 `/api/browser-tools`，认证、Host/Origin、请求体限制和取消由 Connection 提供；`cordis.patch.yml` 的 `insert` 方言在 loader 1.1.0 下未变，组合后的配置树仍生成 `browser-tools` 条目。
+本轮核对 DSH `0.3.0-rc.5` → `0.4.0-rc.1` 的 `v0.4.0-alpha.1` / `alpha.2` / `alpha.3` 升级指南，应用两项源码迁移：LLM 映射表类型声明改到 `@deepseek-ai/dsh-llm/types`，客户端关联服务键名改为 `uiSession:sessionStatus`；其余指南条目涉及的 timer、Forge、PTC、Workspace、会话搜索、Jobs、事件参数与聊天正文宽度变量等接口插件均未使用。依赖同步升级到 DSH `0.4.0-rc.1`、Cordis `4.3.0`、Cordis 插件 `1.3.0`、Schemastery `3.21.0`。
 
-在 DSH `0.2.2-rc.5` 下，严格类型检查、Host/Client 正式构建、173 项单测与本机 Chrome `158.0.8127.37` 的 29 工具完整集成（140 项断言）均通过；另以隔离 `DSH_HOME` 启动真实 DSH `0.2.2-rc.5` Web Profile 并链接本仓库，验证了 Host 插件挂载（`--dump-config` 含 `browser-tools`）、认证 RPC 往返（`controller_overview` 返回 `registrationMode: global`、`configurable: true`）、右侧栏「浏览器实况」入口卡与面板渲染（标签 `BrowserWorkbench`、未连接引导），浏览器控制台与页面均无错误。全新 DSH Web Profile 的安装/启动/卸载人工验收、面板与 RPC 两个 e2e 脚本按新 UI 重写、macOS/Linux 实机验收仍待完成。此前 `0.2.1-rc.2` / `0.2.1-rc.3` 与 `0.1.x` 的验证结论不适用于 `0.2.2-rc.5`。
+在 DSH `0.4.0-rc.1` / Windows / Node 24.22.3 下，严格类型检查 0 错误、202 项单测全绿、Host/Client 正式构建通过，桌面端热加载后 Host 与 Client 注册均为 active；本轮未重跑真实 Chromium `verify:*` 与隔离 Profile 回归，`0.3.0-rc.5` 的上一轮记录保留在第 19 节，结果见第 20 节。
 
 本报告不自动承诺后续 DSH RC、正式版、其他操作系统或所有第三方浏览器插件兼容。
 
@@ -459,7 +460,7 @@ Runtime 层使用真实 Chrome（`Chrome/155.0.8059.85`）经 `external-cdp` 连
 - `browser_profile artifact_read`：14MB heap snapshot 超过单次读取上限，用例改用最小 artifact 验证读取链路。
 - 对 DSH 页面自身截图（面板正在推实况帧）偶尔会撞到 Playwright 30s 截图预算，`verify:panel` 因此对截图做一次重试、失败降级为 SKIP 而不判功能失败；面板内的功能断言不依赖截图。
 - **托管启动不在工具面暴露**：Provider 只接受 `external-cdp`，面板文案也写「不会下载或托管新的浏览器」，`providerBinding` 只有 `disconnected` / `external-cdp` 两个写入点。`verify:managed` 因此直接调用 runtime 的受保护方法 `persistentContext()` / `launchSharedPersistentContext()` 做真实浏览器验证（16 项全过）；「工具面用户走不到」是产品设计，不是测试遗漏。
-- **托管下载的元数据表落后于 playwright-core**：`src/provider/chromium-manager.ts` 的 `KNOWN_ARCHIVES` 只有 `149.0.7827.55`，而当前 playwright-core 1.64.1 期望 `156.0.8078.4`，`descriptor()` 会 fail-closed 抛 `Chromium 156.0.8078.4 does not have verified archive metadata`。这是刻意的完整性策略（没有已验证的字节数 + md5 就不下载、不解压）；补齐需要联网抓取该构建的元数据。离线安装路径本身已用本地 HTTP + 真实 ZIP 归档验证（`verify:managed` 的「offline install verifies size, digest and extracts」「install refuses a tampered digest」「install rejects a non-HTTPS attempt host」「install times out a stalled download」），不依赖公网。
+- **托管下载的元数据表**：2026-12 修复轮已把 `KNOWN_ARCHIVES` 对齐到 playwright-core 1.64.1 的 Chromium `156.0.8078.4`（四个平台的字节数与 md5 来自 Google Cloud Storage `x-goog-hash` 校验值）；playwright-core 升级时必须同步更新，未知版本仍 fail-closed。
 - **代理与 HTTPS 只在托管启动生效**：`verify:managed` 用本地代理服务器验证 `custom`（HTTP 明文转发、HTTPS `CONNECT` 隧道、Basic 认证的 407 挑战与重放）、`direct`（`--no-proxy-server`，代理 0 条记录）、`system` 三种模式；HTTPS 夹具用自签 PFX + `certutil -addstore -user Root` 临时信任，仅本次运行生效、结束时 `-delstore` 撤销，全程不依赖外网出口。
 - **Session 行不进入 evaluate 可见的 DOM**：DSH 侧栏会话行在 `runtime.evaluate` 的 `querySelectorAll` 里查不到（`textContent` 不含标题，但 `innerText` 有），跨重启复核因此改用 Playwright locator + 侧栏搜索框（`input[placeholder="搜索会话名称"]`）驱动；这是 harness 观测手段差异，不是插件缺陷。
 
@@ -560,7 +561,7 @@ npm run verify:persist -- --phase=verify    # 5/5
 | 绑定写回（`configEditor`） | `src/compat/config-editor.ts` | 切换后 `~/.dsh/profiles/<profile>/cordis.patch.yml` 中 `- id: browser-tools` 的 `toolRegistrationMode` / `providerMode` / `externalCdpEndpoint` 发生变化并触发热重载；不可写时出现手改提示 |
 | `disabled` 模式 | `src/application/config.ts`、`src/compat/rpc-dispatcher.ts` | 选「停用本插件」后 `browser_*` 不再出现在工具面，`controller_status` 返回 `blockers: ['browser-tools-disabled']`，面板提示停用 |
 | 外部 CDP 自动连接 | `src/runtime/runtime-core-foundation.ts` 的 `ensureAutoProvider` | `providerMode: external` + `externalCdpEndpoint` 下，新 Session 首次用浏览器直接连上已开远程调试的 Chrome，无需 `browser_provider connect` |
-| 导航图标补丁 | `src/client/settings-nav-icon.ts` | 设置弹窗左侧「浏览器」行的齿轮被替换为浏览器窗口图标；关闭弹窗后 `data-dsh-browser-nav-icon` 与注入的 `<style>` 均被清理 |
+| 设置导航图标 | 宿主默认齿轮 | 已移除对宿主导航 DOM 的 `MutationObserver` 补丁，不再改写宿主结构 |
 | RPC 面变更 | `src/compat/rpc-dispatcher.ts` | `controller_overview` 与 `controller_set_browser_choice` 可调用；`controller_set_registration_mode` 已不存在（调用返回未知端点） |
 
 > 本轮的界面验收以桌面 Profile 上的实际操作为准，证据为 `assets/browser-workbench-{entry,panel,settings,settings-existing}.png`；没有留下实测证据的链路（真实外部 CDP 自动连接、写回失败分支、多 Session 切换）一律列入 16.4，不计为已证明。
@@ -569,21 +570,20 @@ npm run verify:persist -- --phase=verify    # 5/5
 
 | 历史位置 | 原结论 | 现状 |
 | --- | --- | --- |
-| 14.2 七层矩阵「真实 UI 面板层」 | `verify:panel` 33/33，覆盖「控制器菜单激活 → 面板 9 视图」 | **作废**：`scripts/verify/e2e-panel.mjs` 仍按旧 composer 菜单与九视图断言，当前必然失败，**待重写**，不计为通过 |
-| 14.2「实例层」 | `verify:instance` 10/10，含 composer 槽位与绑定控件 | 部分作废：composer 槽位不再注册，相关断言需重写后重测 |
+| 14.2 七层矩阵「真实 UI 面板层」 | `verify:panel` 33/33，覆盖「控制器菜单激活 → 面板 9 视图」 | 已重写为 live-only 面板验证（实况、地址栏、显示模式）并 8/8 通过；见第 18 节 |
+| 14.2「实例层」 | `verify:instance` 10/10，含 composer 槽位与绑定控件 | composer 槽位不再注册；已重写为加载/入口/面板/设置/本地化验证并 10/10 通过，见第 18 节 |
 | 14.4 缺陷 #1（composer 槽位崩溃） | 通过固定 `usePanelSync` 回调修复 | 结论不再适用：`usePanelSync` 已删除，composer 控件整体移除 |
 | 14.4 缺陷 #4（Provider 端点输入框缺可访问名） | 给 `ProviderView` 输入框加 `aria-label="远程调试地址"` | 组件已删除；现由设置页 `existing` 卡片的「浏览器调试端点」输入框承接 |
 | 14.5「沙箱…面板 9 个视图…全部走通」 | 9 视图与 Provider 连接在真实 UI 通过 | **作废**：面板只剩实况，Provider 入口搬到设置页 |
 | 14.5「托管启动不在工具面暴露」 | Provider 只接受 `external-cdp` | 部分作废：`providerMode: auto` 会托管启动会话浏览器；`external` 仍只走外部 CDP |
-| 14.6 复现命令 | `verify:panel` / `verify:rpc` 计入面板与 RPC 层 | 两者**待重写**；重写完成前以 16.1 静态门禁与本轮手测为准 |
+| 14.6 复现命令 | `verify:panel` / `verify:rpc` 计入面板与 RPC 层 | 已重写并通过（`verify:panel` 8/8、`verify:rpc` 14/14），见第 18 节 |
 | 15.1「`config.ts` 共 21 个配置项」 | 21 项 | 现为 **22** 项：新增 `externalCdpEndpoint`；`toolRegistrationMode` 枚举增加 `disabled` |
-| 15.2「控制器菜单『确认选择』认领 BrowserWorkbench」 | 16/16 覆盖认领与跨刷新持久化 | 认领入口已删除（`session-select` 不再由 UI 提供），**待重写**为设置页三态绑定用例 |
+| 15.2「控制器菜单『确认选择』认领 BrowserWorkbench」 | 16/16 覆盖认领与跨刷新持久化 | 认领入口已删除（`session-select` 不再由 UI 提供）；当前 RPC 验证改为认证边界、信封与 overview/status（14/14），见第 18 节 |
 
-### 16.4 尚未证明 / 待重写
+### 16.4 尚未证明 / 后续处理
 
-- `scripts/verify/e2e-panel.mjs`、`scripts/verify/e2e-rpc.mjs` **待重写**：两者仍断言旧 composer 菜单与九视图路由，当前跑不通；在重写并实测通过前，本报告不主张任何面板层或 RPC 成功路径的自动化结论。
+- `scripts/verify/e2e-panel.mjs`、`scripts/verify/e2e-rpc.mjs` 已重写并在隔离沙箱通过（见第 18 节）。
 - 设置页写回的三条失败分支（无 `configEditor` 服务、`browser-tools` 条目缺失、条目被 home patch 覆盖）目前只有单测与手改场景覆盖，缺 e2e。
-- 导航图标补丁依赖宿主 DOM 结构（`[role="dialog"] nav button` + label 文本），宿主设置页改版后需复验。
 - 外部 CDP 自动连接的真实链路（含失败时的 `PROVIDER_UNAVAILABLE` 文案）需要在带远程调试端口的真实 Chrome 上手工复验。
 - `disabled` 到恢复绑定的完整往返只做了单 Session 手测，未覆盖多 Session 并发切换。
 
@@ -591,7 +591,7 @@ npm run verify:persist -- --phase=verify    # 5/5
 
 ```powershell
 npm run typecheck
-npm test          # 171 / 171
+npm test          # 202 / 202
 npm run build     # lib/client.js + lib/index.mjs
 
 # 面板 / 设置页验收（桌面 Profile，手工）
@@ -603,3 +603,52 @@ npm run build     # lib/client.js + lib/index.mjs
 # npm run verify:panel
 # npm run verify:rpc
 ```
+
+## 17. 2026-12 修复轮与隔离沙箱验证
+
+执行环境：Windows，DSH `0.3.0-rc.2`，DSH 自带 Node `v24.22.3`；Profile 为 `.sandbox/home` 下的 `verify`（通过 `link:` 指向当前仓库），不触碰桌面 Profile。
+
+- `npm run typecheck`：0 错误。
+- `npm test`：202/202 通过。
+- `npm run build`：退出码 0，生成 `lib/index.mjs`、`lib/index.d.mts`、`lib/client.js`。
+- `node scripts/check-public-package.mjs`：tarball 23 个文件，与工作区逐字节一致；包含新增 `locale/en.json`、`locale/zh.json`、`icon.svg`。
+- `npm run verify:tools`：140/140 通过（真实 Chromium + 本地夹具，覆盖 29 个工具）。
+- `npm run verify:config`：13/13 通过。
+- `npm run verify:extensions`：19/19 通过。
+- 隔离沙箱启动：`dsh --profile verify --port 31881 --no-open` 使用独立 `DSH_HOME` 启动成功，Web 页面 `window.__DSH_BOOT__` 存在、插件样式已注入；右侧栏「开始」页出现「浏览器实况」卡片，点击后渲染 `BrowserWorkbench` 面板（“浏览器尚未启动”），设置弹窗出现「浏览器」分区与三张绑定卡片；全程无 console error、无 page error。沙箱服务在验证结束后停止。
+
+后续处理（locale、runtime 文件拆分、验证脚本重写、全新 Profile 安装卸载、托管与代理验证）见第 18 节。`verify:tools` 覆盖 Runtime 层，不是 DSH UI 的端到端工具调用。
+
+## 18. 后续处理与最终沙箱验证
+
+- 客户端 UI 通过 `ctx.locale` 注册 `dsh-browser-workbench` 命名空间并使用 `zh`/`en` 字典；右侧栏入口、面板与设置分区的可见文案均取当前语言。面板与设置组件通过 slot `locale` 获取框架注入的 `t`。
+- 删除 `runtime.ts` / `runtime-actions.ts` 转发文件并更新全部导入；SourceMap 解析拆到 `src/diagnostics/diagnostic-source-map.ts`；客户端构建 target 改为 `es2022`。
+- 验证脚本重写并在隔离沙箱复跑：`verify:instance` 10/10（`zh-CN` 与 `en-US` 各一轮，入口与面板文案随当前 locale 切换）；`verify:panel` 8/8（已认证 RPC 启动浏览器后由真实 UI 验证实况、地址栏导航与显示模式切换）；`verify:rpc` 14/14（认证边界、Connection 信封、overview/status）。`verify:managed` 16/16（修正证书 SHA-1 指纹匹配并新增 `scripts/verify/make-fixture-certificate.ps1`，HTTPS CONNECT 检查通过）。`verify:tools` 140/140、`verify:config` 13/13、`verify:extensions` 19/19 复跑通过。
+- 全新 Web Profile：从 `web` 模板创建 `verify-fresh`，`dsh plugin --profile verify-fresh add <repo>` 安装后启动成功（独立端口与 `DSH_HOME`），`verify:instance` 10/10；执行 `dsh plugin --profile verify-fresh remove dsh-browser-workbench` 后依赖与 bundle 条目均移除，重启后插件样式、入口卡和面板入口计数均为 0。沙箱服务与测试浏览器已停止。
+- 环境限制：本机无法实机验证 macOS/Linux；`verify:persist` 对应已移除的控制器选择 UI，不计入本轮回归。
+
+## 19. DSH 0.3.0-rc.5 适配回归（2026-12-25）
+
+执行环境：Windows，DSH `0.3.0-rc.5` 桌面端安装（`Runtime.getVersion` 与运行包版本一致），DSH 自带 Node `v24.22.3`、pnpm `11.28.5`；隔离 `verify` Profile 位于 `.sandbox/home`，通过 `link:` 指向当前仓库。另在当前桌面 Profile 用 `cordis_inspect` 确认 `settings.section` 的 `browser` 条目和 `sidebar.right.pane.tab` 的 `dsh-browser-workbench/browser` 条目均为 active。
+
+- `pnpm install --no-frozen-lockfile`：全部直接 DSH 开发依赖对齐 `0.3.0-rc.5`，Cordis 对齐 `4.2.1`、Cordis 插件对齐 `1.2.1`、Schemastery 对齐 `3.20.1`；补入 `@deepseek-ai/dsh-session-data@0.3.0-rc.5` 开发依赖，`pnpm peers check` 无 peer 问题。
+- `npm run typecheck`：0 错误。
+- `npm test`：202/202 通过。
+- `npm run build`：退出码 0，产出 `lib/index.mjs`、`lib/index.d.mts`、`lib/client.js` 和 `lib/client.js.map`。
+- `verify:tools`：140/140；`verify:config`：13/13；`verify:extensions`：19/19；`verify:managed`：16/16。
+- 隔离 DSH `0.3.0-rc.5` Web 实例：`verify:instance` 10/10（右侧栏「浏览器实况」入口、`BrowserWorkbench` 面板、设置「浏览器」分区，零 console/page error）；`verify:rpc` 14/14；`verify:panel` 8/8（认证 RPC 启动浏览器、实况帧、地址栏导航、显示模式切换）。
+- `node scripts/check-public-package.mjs`：rc11 的 tarball 23 个文件与工作区逐字节一致。
+- 未在本轮重跑的全新 Profile 安装/卸载仍为 rc10 时的 DSH `0.3.0-rc.2` 记录；macOS/Linux 实机仍未验证。
+
+## 20. DSH 0.4.0-rc.1 适配回归（2026-12-29）
+
+执行环境：Windows，DSH `0.4.0-rc.1` 桌面端安装（`Runtime.getVersion` 与运行包版本一致），DSH 自带 Node `v24.22.3`、pnpm `11.28.5`；当前桌面 Profile 通过 `link:` 指向本仓库，插件由宿主热加载。
+
+- 升级指南：核对 `v0.4.0-alpha.1`、`v0.4.0-alpha.2`、`v0.4.0-alpha.3` 全部条目，应用 LLM 类型映射声明入口（`@deepseek-ai/dsh-llm/types`）与关联服务键名（`uiSession:sessionStatus`）两项迁移；其余条目涉及的接口插件未使用。
+- 依赖：`pnpm install` 后全部直接 DSH 开发依赖为 `0.4.0-rc.1`，Cordis 为 `4.3.0`，Cordis include/loader/group 为 `1.3.0`，Schemastery 为 `3.21.0`。
+- `pnpm typecheck`：0 错误。
+- `pnpm test`：202/202 通过。
+- `pnpm build`：退出码 0，产出 `lib/index.mjs`、`lib/index.d.mts`、`lib/client.js` 和 `lib/client.js.map`。
+- 运行时：`list_bundles` 不再返回 `incompatible-version`；`list_plugins` 中 `include:browser-tools` 为 `enabled: true` / `fiberPhase: active`；`cordis_inspect` 确认客户端 `settings.section` 的 `browser` 条目与 `sidebar.right.pane.tab` 的 `dsh-browser-workbench/browser` 条目均为 `active: true`。
+- 桌面端：右侧栏 `BrowserWorkbench` 标签页打开并渲染实况画面；`browser_tabs list`、`browser_live_view status`、`browser_provider list` 只读调用成功。
+- 未在本轮重跑：`verify:tools`、`verify:config`、`verify:extensions`、`verify:managed`、`verify:instance`、`verify:panel`、`verify:rpc`、`verify:persist` 与 `check-public-package`；第 19 节为 `0.3.0-rc.5` 的上一轮记录。

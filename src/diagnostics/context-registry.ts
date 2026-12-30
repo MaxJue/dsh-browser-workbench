@@ -10,6 +10,7 @@ import {
   type FrameIdentity,
   type TargetIdentity,
 } from './context-identity.ts'
+import { redactUrlSafe } from '../domain/policy.ts'
 
 interface SessionTopology {
   sessionId: string
@@ -115,6 +116,7 @@ export class ContextIdentityRegistry {
     const documentGeneration = firstDocument
       ? input.loaderId === undefined && input.documentCommitted !== true ? 0 : 1
       : placeholderCommitted ? 1 : loaderChanged ? previous.documentGeneration + 1 : previous.documentGeneration
+    const newDocument = documentGeneration > 0 && (firstDocument || placeholderCommitted || loaderChanged)
     const value: FrameIdentity = {
       frameId: bounded(input.frameId, 200),
       viewId: bounded(input.viewId, 200),
@@ -134,11 +136,15 @@ export class ContextIdentityRegistry {
     session.frames.set(value.frameId, value)
     for (const context of session.executionContexts.values()) {
       if (context.frameId !== value.frameId || !context.attached) continue
+      if (newDocument && context.documentGeneration !== value.documentGeneration) {
+        context.attached = false
+        continue
+      }
       context.targetId = value.targetId
       context.documentGeneration = value.documentGeneration
       context.confidence = value.confidence
     }
-    if (documentGeneration > 0 && (firstDocument || placeholderCommitted || loaderChanged)) {
+    if (newDocument) {
       session.documents.set(`${value.frameId}@${value.documentGeneration}`, {
         navigationId: `${value.frameId}-d${value.documentGeneration}`,
         frameId: value.frameId,
@@ -147,9 +153,6 @@ export class ContextIdentityRegistry {
         ...(value.loaderId === undefined ? {} : { loaderId: value.loaderId }),
         createdAt: Date.now(),
       })
-      for (const context of session.executionContexts.values()) {
-        if (context.frameId === value.frameId && context.documentGeneration !== value.documentGeneration) context.attached = false
-      }
     }
     return value
   }
@@ -283,7 +286,9 @@ export class ContextIdentityRegistry {
     }
   }
 
-  snapshot(sessionKey: string, limits: ContextTopologyLimits = DEFAULT_CONTEXT_TOPOLOGY_LIMITS): ContextTopologySnapshot {
+  // Raw topology for internal frame matching. Never return this directly from
+  // a tool or RPC: it is the unredacted form.
+  private rawSnapshot(sessionKey: string, limits: ContextTopologyLimits = DEFAULT_CONTEXT_TOPOLOGY_LIMITS): ContextTopologySnapshot {
     const session = this.session(sessionKey)
     const targets = limited([...session.targets.values()].filter(value => value.attached), limits.targets)
     const frames = limited([...session.frames.values()].filter(value => value.attached), limits.frames)
@@ -309,6 +314,20 @@ export class ContextIdentityRegistry {
         degradations: degradations.truncated,
       },
     }
+  }
+
+  snapshot(sessionKey: string, limits: ContextTopologyLimits = DEFAULT_CONTEXT_TOPOLOGY_LIMITS): ContextTopologySnapshot {
+    const value = this.rawSnapshot(sessionKey, limits)
+    return {
+      ...value,
+      targets: value.targets.map(target => ({ ...target, url: redactUrlSafe(target.url) })),
+      frames: value.frames.map(frame => ({ ...frame, url: redactUrlSafe(frame.url) })),
+      documents: value.documents.map(document => ({ ...document, url: redactUrlSafe(document.url) })),
+    }
+  }
+
+  attachedFrames(sessionKey: string): FrameIdentity[] {
+    return [...(this.trySession(sessionKey)?.frames.values() ?? [])].filter(frame => frame.attached)
   }
 
   removeView(sessionKey: string, viewId: string): void {

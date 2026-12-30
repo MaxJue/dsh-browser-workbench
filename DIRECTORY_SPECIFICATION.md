@@ -40,8 +40,7 @@ dsh-browser-workbench/
 │   │   ├── hooks/         # 领域 Hooks（轮询流、手势、输入法代理、外部存储同步）
 │   │   ├── utils/         # 纯数学变换、剪贴板验证、自动展开决策、回执格式化
 │   │   ├── panel-controller.ts # 客户端面板控制器
-│   │   ├── port.ts        # RPC 通信适配层
-│   │   └── settings-nav-icon.ts # 设置页导航行图标认领与替换
+│   │   └── port.ts        # RPC 通信适配层
 │   ├── compat/            # DSH 宿主 RPC 路由分发器与消息协议兼容层
 │   │   ├── rpc-dispatcher.ts   # /api/browser-tools 认证路由分发处理
 │   │   ├── dsh-compat.ts       # 宿主 RPC 注册适配
@@ -134,8 +133,8 @@ dsh-browser-workbench/
 ## 6. 宿主兼容与版本依赖管理（DSH Alignment）
 
 1. **宿主 PeerDependencies 声明**：
-   - 对 `@deepseek-ai/dsh-*` 的 peer 依赖必须保持灵活版本范围（如当前宿主代的 `"^0.2.2-rc.5"`），禁止死板锁定单一 prerelease 版本，保证在新版 DeepSeek Harness 宿主下无冲突热载。
-   - 对 `react` 的 peer 依赖统一声明为 `"^18.2.0 || ^19.0.0"`。
+   - 对 `@deepseek-ai/dsh-*` 的 peer 依赖必须保持灵活版本范围（如当前宿主代的 `"^0.4.0-rc.1"`），禁止死板锁定单一 prerelease 版本，保证在新版 DeepSeek Harness 宿主下无冲突热载。
+   - 对 `react` 的 peer 依赖统一声明为 `"^19.3.1"`（与当前宿主 React 19.3.1 对齐）。
 2. **包管理器标准**：
    - 项目唯一官方包管理器为 `pnpm`。依赖新增或版本锁定变更统一由 `pnpm install` 更新 `pnpm-lock.yaml`。
 
@@ -149,7 +148,7 @@ dsh-browser-workbench/
 # 1. 严格 TypeScript 类型检查（0 错误）
 npm run typecheck
 
-# 2. 自动化单元测试回归（171 项全部通过）
+# 2. 自动化单元测试回归（202 项全部通过）
 npm test
 
 # 3. 生产产物构建校验（双入口打包成功）

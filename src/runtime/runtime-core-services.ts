@@ -13,12 +13,13 @@ import type {
 } from '../domain/protocol.ts'
 import type { Identity, SessionState, ToolOutput, ViewState } from '../domain/types.ts'
 import { number as parseNumber, rawCdp, record, string } from '../cdp/cdp-raw.ts'
-import { chromeWebStoreExtensionId, downloadChromeWebStoreExtension, extensionIdForKey, unpackedExtensionId } from '../extensions/crx.ts'
+import { chromeWebStoreExtensionId, downloadChromeWebStoreExtension, extensionIdForKey, extensionIdFromCrxPackage, installChromeWebStorePackage, unpackedExtensionId } from '../extensions/crx.ts'
 import { openExtensionPopup } from '../extensions/extension-popup.ts'
 import { projectExtensionState } from '../extensions/extension-state.ts'
 import { networkControlAction } from '../page/network-control.ts'
 import { stopOnAbort } from '../page/page-operation.ts'
 import { ChromiumManager } from '../provider/chromium-manager.ts'
+import { artifactReadByteLimit, encodeArtifactReadData } from '../provider/artifact-store.ts'
 import { connectExternalCdp } from '../provider/external-cdp.ts'
 import type { BrowserExtensionRecord } from '../provider/persistent-profile.ts'
 import { profileRecordAction } from '../provider/profile-actions.ts'
@@ -73,9 +74,20 @@ export class BrowserRuntimeServices extends BrowserRuntimeDiagnosticServices {
       if (input.artifactId === undefined) fail('INVALID_ARGS', 'artifact_read requires artifactId')
       const artifact = state.profile.artifacts.find(item => item.artifactId === input.artifactId)
       if (artifact === undefined) fail('INVALID_ARGS', `artifact ${input.artifactId} not found`)
-      const maxBytes = input.maxReadBytes ?? this.config.maxOutputChars
+      const maxBytes = artifactReadByteLimit(input.maxReadBytes, this.config.maxOutputChars)
       const content = await this.artifacts.read(session.key, artifact.artifactId, maxBytes)
-      return { ok: true, action: 'artifact_read', viewId: view.viewId, data: asData({ artifact, ...content }) }
+      return {
+        ok: true,
+        action: 'artifact_read',
+        viewId: view.viewId,
+        data: asData({
+          artifact,
+          reference: content.reference,
+          bytes: content.data.byteLength,
+          limitBytes: maxBytes,
+          ...encodeArtifactReadData(content.data),
+        }),
+      }
     }
     return profileRecordAction(input, {
       session,
@@ -144,25 +156,34 @@ export class BrowserRuntimeServices extends BrowserRuntimeDiagnosticServices {
       session.extensionRegistry = [...await this.profiles.listExtensions(session.sessionId)]
       return
     }
+    const previousProviderKind = session.providerBinding.kind
+    const persistentProfile = session.persistentProfile ?? 'default'
     const registry = launchExtensions ?? session.extensionRegistry
     for (const view of session.views.values()) {
       await this.releaseViewRefs(view)
     }
     session.views.clear()
     await this.cleanupProvider(session)
-    if (session.providerBinding.kind === 'isolated-persistent') {
-      const { context, extensionRegistry, loadedExtensions, loadedExtensionIds } = await this.persistentContext(
-        session.sessionId,
-        session.persistentProfile ?? 'default',
-        registry,
-      )
-      session.providerBinding = { kind: 'isolated-persistent', context, profileName: session.persistentProfile ?? 'default' }
-      session.extensionRegistry = [...extensionRegistry]
-      session.loadedExtensions = [...loadedExtensions]
-      session.loadedExtensionIds = new Set(loadedExtensionIds)
+    try {
+      if (previousProviderKind === 'isolated-persistent') {
+        const { context, extensionRegistry, loadedExtensions, loadedExtensionIds } = await this.persistentContext(
+          session.sessionId,
+          persistentProfile,
+          registry,
+        )
+        session.providerBinding = { kind: 'isolated-persistent', context, profileName: persistentProfile }
+        session.persistentProfile = persistentProfile
+        session.extensionRegistry = [...extensionRegistry]
+        session.loadedExtensions = [...loadedExtensions]
+        session.loadedExtensionIds = new Set(loadedExtensionIds)
+      }
+      await this.bindContext(session)
+      await this.restoreTabs(session, tabs)
+    } catch (error) {
+      await this.cleanupProvider(session).catch(() => {})
+      this.resetSessionProvider(session)
+      throw error
     }
-    await this.bindContext(session)
-    await this.restoreTabs(session, tabs)
   }
 
   protected async restartSharedPersistentContext(
@@ -222,46 +243,50 @@ export class BrowserRuntimeServices extends BrowserRuntimeDiagnosticServices {
       let version: string
       let actionPopup: string | undefined
       const sourceUrl = location
-      if (location.endsWith('.crx') || location.includes('/') || location.includes('\\')) {
-        const destination = join(this.profiles.extensionDirectory(session.sessionId, `ext-${Date.now()}`))
-        await mkdir(destination, { recursive: true })
-        if (location.endsWith('.crx')) {
-          const manifest = await downloadChromeWebStoreExtension(location, destination)
-          unpackedDir = destination
-          extensionId = manifest.extensionId
-          name = manifest.name
-          version = manifest.version
-          actionPopup = manifest.actionPopup
-        } else {
-          unpackedDir = resolve(location)
-          const manifestPath = join(unpackedDir, 'manifest.json')
-          let manifest: Record<string, unknown>
-          try {
-            manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>
-          } catch (error) {
-            fail('INVALID_ARGS', `extension directory must contain a readable manifest.json: ${String((error as Error).message ?? error)}`)
-          }
-          if (manifest.manifest_version !== 3) fail('INVALID_ARGS', 'only Manifest V3 extensions are supported')
-          if (typeof manifest.name !== 'string' || manifest.name.trim() === '') fail('INVALID_ARGS', 'extension manifest name is missing')
-          if (typeof manifest.version !== 'string' || manifest.version.trim() === '') fail('INVALID_ARGS', 'extension manifest version is missing')
-          name = manifest.name.trim()
-          version = manifest.version.trim()
-          // An unpacked directory may carry a manifest key; otherwise Chrome derives the ID from the path.
-          const manifestKey = typeof manifest.key === 'string' ? Buffer.from(manifest.key, 'base64') : undefined
-          extensionId = manifestKey !== undefined && manifestKey.byteLength > 0 ? extensionIdForKey(manifestKey) : unpackedExtensionId(unpackedDir)
-          const action = typeof manifest.action === 'object' && manifest.action !== null ? manifest.action as Record<string, unknown> : undefined
-          const browserAction = typeof manifest.browser_action === 'object' && manifest.browser_action !== null ? manifest.browser_action as Record<string, unknown> : undefined
-          const popup = typeof action?.default_popup === 'string' ? action.default_popup : typeof browserAction?.default_popup === 'string' ? browserAction.default_popup : ''
-          actionPopup = popup.trim() === '' ? undefined : popup.trim()
-        }
-      } else {
+      const isRemote = /^https?:\/\//i.test(location)
+      const isExtensionId = /^[a-p]{32}$/.test(location)
+      if (isRemote || isExtensionId) {
         extensionId = chromeWebStoreExtensionId(location)
         const destination = this.profiles.extensionDirectory(session.sessionId, extensionId)
-        const manifest = await downloadChromeWebStoreExtension(location, destination)
+        await mkdir(destination, { recursive: true })
+        const manifest = await downloadChromeWebStoreExtension(location, destination, this.executablePath())
         unpackedDir = destination
         name = manifest.name
         version = manifest.version
         actionPopup = manifest.actionPopup
+      } else if (location.endsWith('.crx')) {
+        const packageData = await readFile(resolve(location))
+        extensionId = extensionIdFromCrxPackage(packageData)
+        const destination = this.profiles.extensionDirectory(session.sessionId, extensionId)
+        await mkdir(destination, { recursive: true })
+        const manifest = await installChromeWebStorePackage(packageData, extensionId, destination, sourceUrl)
+        unpackedDir = destination
+        name = manifest.name
+        version = manifest.version
+        actionPopup = manifest.actionPopup
+      } else if (location.includes('/') || location.includes('\\')) {
+        unpackedDir = resolve(location)
+        const manifestPath = join(unpackedDir, 'manifest.json')
+        let manifest: Record<string, unknown>
+        try {
+          manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>
+        } catch (error) {
+          fail('INVALID_ARGS', `extension directory must contain a readable manifest.json: ${String((error as Error).message ?? error)}`)
+        }
+        if (manifest.manifest_version !== 3) fail('INVALID_ARGS', 'only Manifest V3 extensions are supported')
+        if (typeof manifest.name !== 'string' || manifest.name.trim() === '') fail('INVALID_ARGS', 'extension manifest name is missing')
+        if (typeof manifest.version !== 'string' || manifest.version.trim() === '') fail('INVALID_ARGS', 'extension manifest version is missing')
+        name = manifest.name.trim()
+        version = manifest.version.trim()
+        // An unpacked directory may carry a manifest key; otherwise Chrome derives the ID from the path.
+        const manifestKey = typeof manifest.key === 'string' ? Buffer.from(manifest.key, 'base64') : undefined
+        extensionId = manifestKey !== undefined && manifestKey.byteLength > 0 ? extensionIdForKey(manifestKey) : unpackedExtensionId(unpackedDir)
+        const action = typeof manifest.action === 'object' && manifest.action !== null ? manifest.action as Record<string, unknown> : undefined
+        const browserAction = typeof manifest.browser_action === 'object' && manifest.browser_action !== null ? manifest.browser_action as Record<string, unknown> : undefined
+        const popup = typeof action?.default_popup === 'string' ? action.default_popup : typeof browserAction?.default_popup === 'string' ? browserAction.default_popup : ''
+        actionPopup = popup.trim() === '' ? undefined : popup.trim()
+      } else {
+        fail('INVALID_ARGS', 'extension install requires a Chrome Web Store URL/extension ID, a local .crx file, or an unpacked extension directory')
       }
       const recordItem: BrowserExtensionRecord = {
         extensionId,
@@ -385,7 +410,13 @@ export class BrowserRuntimeServices extends BrowserRuntimeDiagnosticServices {
       }
       session.views.clear()
       await this.cleanupProvider(session)
-      const connection = await connectExternalCdp(endpoint, this.config.externalCdpTimeoutMs, async () => {})
+      let connection
+      try {
+        connection = await connectExternalCdp(endpoint, this.config.externalCdpTimeoutMs, async () => {})
+      } catch (error) {
+        this.resetSessionProvider(session)
+        throw error
+      }
       session.providerBinding = { kind: 'external-cdp', ...connection, endpoint }
       session.provider = 'external-cdp'
       session.providerEndpoint = endpoint
@@ -506,7 +537,9 @@ export class BrowserRuntimeServices extends BrowserRuntimeDiagnosticServices {
     const previous = session.queue
     let release!: () => void
     session.queue = new Promise<void>(resolveQueue => { release = resolveQueue })
-    await previous
+    try {
+      await previous
+    } catch {}
     const startedAt = Date.now()
     const beforeViews = new Map([...session.views.values()].map(view => [view.viewId, {
       viewId: view.viewId,

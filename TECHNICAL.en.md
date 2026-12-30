@@ -2,9 +2,9 @@
 
 [简体中文](./TECHNICAL.md) | English Version
 
-Version `1.0.0-rc9` targets DSH `0.2.2-rc.5` (declared as peer range `^0.2.2-rc.5`), using Cordis `~4.1.0` and Schemastery `~3.19.0`.
+Version `1.0.0-rc11` targets DSH `0.4.0-rc.1` (declared as both `engines.dsh` and peer range `^0.4.0-rc.1`), using Cordis `~4.3.0` and Schemastery `~3.21.0`.
 
-This document specifies the configuration options, tool registration modes, browser state models, security boundaries, internal identifiers, 30 Agent tools, the live-only panel, and the settings-page binding flow. For general installation and feature overviews, see [README.en.md](./README.en.md). For test records, see [VALIDATION.en.md](./VALIDATION.en.md).
+This document specifies the configuration options, tool registration modes, browser state models, security boundaries, internal identifiers, 29 Agent tools, the live-only panel, and the settings-page binding flow. For general installation and feature overviews, see [README.en.md](./README.en.md). For test records, see [VALIDATION.en.md](./VALIDATION.en.md).
 
 ## Configuration
 
@@ -256,9 +256,11 @@ The client panel is now a single view: `src/client/components/panel/BrowserPanel
 | --- | --- |
 | `id` / panel id | `live` / `dsh-browser-workbench/browser` |
 | `order` | `20` |
-| `title` | "Browser live view" |
-| `description` | "Watch and take over the browser the Agent is driving" |
+| `title` | `ctx.locale` `guide.title` ("Browser live view" in English, "浏览器实况" in Chinese) |
+| `description` | `ctx.locale` `guide.description` ("See the browser the agent is using" in English, "查看 Agent 正在操作的浏览器" in Chinese) |
 | `icon` | `BrowserGlyph` (`src/client/components/common/BrowserGlyph.tsx`) |
+
+Settings, panel, and guide copy go through `ctx.locale`: `src/client/locale.ts` registers the `dsh-browser-workbench` namespace with `zh`/`en` dictionaries, both slot registrations declare `locale`, and the components receive the framework-injected `t`.
 
 `conversation.input.right` is no longer registered: there is no binding control next to the composer. Binding is chosen on the settings page. Panel auto-reveal lives in `src/client/auto-reveal-watcher.ts`: inside `ctx.effect` it subscribes to the main Session and its running flag from `ctx.uiSession`, and calls `controller.open('live')` only when a turn is running, the panel is closed, and `panel_activity` reports page content it has not shown yet. Closing the panel by hand keeps it quiet for the rest of that turn; a finished turn (running to false) resets it. The probe polls once per second and is strictly read-only: no View allocation and no screencast.
 
@@ -276,15 +278,11 @@ This path serves humans only: it is not a model tool, and there is no `browser_i
 
 ### 2. Settings-Page Binding Section
 
-`src/client/index.tsx` registers `settings.section` through `ctx.effect`: `id: 'browser'`, `order: 60`, label "Browser", component `src/client/components/settings/BrowserSettingsSection.tsx`. The component uses inline styles exclusively, because CSS Modules do not apply inside the host settings scope.
+`src/client/index.tsx` registers `settings.section` through `ctx.effect`: `id: 'browser'`, `order: 60`, label from `ctx.locale` `settings.label` ("Browser" in English, "浏览器" in Chinese), component `src/client/components/settings/BrowserSettingsSection.tsx`. The component uses inline styles exclusively, because CSS Modules do not apply inside the host settings scope.
 
 - **Three binding cards** (radiogroup "Browser tool binding"): `workbench` "DSH BrowserWorkbench" (launches a dedicated Chromium, isolated per session), `existing` "Connect to existing Chrome / Edge" (launches nothing, reuses the user's login state and extensions, expands a debugging-endpoint input defaulting to `http://127.0.0.1:9222`, with Windows/macOS launch commands and a `/json/version` validation hint), and `off` "Disable this plugin".
 - **State and degradation**: shows the active binding and browser session list from `controller_overview`; when the binding is not writable it points at `~/.dsh/profiles/<profile>/cordis.patch.yml`, entry `- id: browser-tools`; when the runtime-effective value differs from configuration it warns that another browser plugin may have taken over.
 - **Immediate effect**: switching writes the configuration back and triggers a hot reload, after which the panel refreshes.
-
-### 3. Navigation Icon Patch
-
-The host's `settings.section` registration takes no icon argument, and the left navigation row icon is hard-coded by the host's `navIcon(id)` as a gear. `src/client/settings-nav-icon.ts` watches the settings dialog with a `MutationObserver`, claims the "Browser" row by label text, tags it with `data-dsh-browser-nav-icon`, and replaces the gear with a browser-window mask SVG via `::before`. The approach mirrors a patch used by the community plugin dshmarket and is disposed together with `ctx.effect`.
 
 ## Binding Write-Back Path
 

@@ -1,4 +1,4 @@
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { BrowserProxyConfig, Config, ResolvedConfig } from './types.ts'
@@ -101,11 +101,57 @@ export function assertCdpEndpoint(value: string): URL {
   return url
 }
 
-function isPrivateIpv4(host: string): boolean {
-  const parts = host.split('.').map(Number)
-  if (parts.length !== 4 || parts.some(value => !Number.isInteger(value))) return false
-  const [a, b] = parts as [number, number, number, number]
-  return a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+const LOOPBACK_IPV4 = ipv4Block(['127.0.0.0/8', '0.0.0.0/8'])
+const LOOPBACK_IPV6 = ipv6Block(['::1', '::', '::ffff:127.0.0.0/104', '::ffff:0.0.0.0/104'])
+const PRIVATE_IPV4 = ipv4Block(['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16'])
+const PRIVATE_IPV6 = ipv6Block([
+  'fc00::/7',
+  'fe80::/10',
+  '::ffff:10.0.0.0/104',
+  '::ffff:172.16.0.0/108',
+  '::ffff:192.168.0.0/112',
+  '::ffff:169.254.0.0/112',
+])
+
+function ipv4Block(ranges: readonly string[]): BlockList {
+  const block = new BlockList()
+  for (const range of ranges) {
+    const [address, prefix] = range.split('/')
+    block.addSubnet(address as string, Number(prefix), 'ipv4')
+  }
+  return block
+}
+
+function ipv6Block(ranges: readonly string[]): BlockList {
+  const block = new BlockList()
+  for (const range of ranges) {
+    const slash = range.indexOf('/')
+    if (slash === -1) block.addAddress(range, 'ipv6')
+    else block.addSubnet(range.slice(0, slash), Number(range.slice(slash + 1)), 'ipv6')
+  }
+  return block
+}
+
+function normalizeHost(hostname: string): string {
+  const withoutBrackets = hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname
+  return withoutBrackets.replace(/\.$/, '').toLowerCase()
+}
+
+export function isLoopbackHost(hostname: string): boolean {
+  const host = normalizeHost(hostname)
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  const kind = isIP(host)
+  if (kind === 4) return LOOPBACK_IPV4.check(host, 'ipv4')
+  if (kind === 6) return LOOPBACK_IPV6.check(host, 'ipv6')
+  return false
+}
+
+export function isPrivateNetworkHost(hostname: string): boolean {
+  const host = normalizeHost(hostname)
+  const kind = isIP(host)
+  if (kind === 4) return PRIVATE_IPV4.check(host, 'ipv4')
+  if (kind === 6) return PRIVATE_IPV6.check(host, 'ipv6')
+  return false
 }
 
 export function assertUrlAllowed(config: ResolvedConfig, value: string): URL {
@@ -118,10 +164,10 @@ export function assertUrlAllowed(config: ResolvedConfig, value: string): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') fail('POLICY_DENIED', `browser protocol ${url.protocol} is not allowed`)
   if (url.username !== '' || url.password !== '') fail('POLICY_DENIED', 'credentials in browser URLs are not allowed')
   if (config.allowedOrigins.size > 0 && !config.allowedOrigins.has(url.origin)) fail('POLICY_DENIED', `browser origin ${url.origin} is not allowed`)
-  const host = url.hostname.toLowerCase()
-  const loopback = host === 'localhost' || host === '::1' || host.startsWith('127.')
+  const host = normalizeHost(url.hostname)
+  const loopback = isLoopbackHost(host)
   if (loopback && !config.allowLoopback) fail('POLICY_DENIED', 'loopback browser targets are disabled')
-  if (!loopback && isIP(host) !== 0 && isPrivateIpv4(host) && !config.allowPrivateNetwork) fail('POLICY_DENIED', 'private-network browser targets are disabled')
+  if (!loopback && isPrivateNetworkHost(host) && !config.allowPrivateNetwork) fail('POLICY_DENIED', 'private-network browser targets are disabled')
   return url
 }
 
@@ -142,4 +188,29 @@ export function redactUrl(value: string): string {
     if (/token|key|code|auth|session|secret|password/i.test(key)) url.searchParams.set(key, '[REDACTED]')
   }
   return url.href
+}
+
+export function redactUrlSafe(value: string): string {
+  try {
+    return redactUrl(value)
+  } catch {
+    return value
+  }
+}
+
+export function redactText(value: string): string {
+  const urlsRedacted = value.replace(/https?:\/\/[^\s)]+/g, match => {
+    try {
+      const url = new URL(match)
+      for (const key of url.searchParams.keys()) {
+        if (/token|key|code|auth|session|secret|password/i.test(key)) url.searchParams.set(key, '[REDACTED]')
+      }
+      return url.href
+    } catch {
+      return match
+    }
+  })
+  return urlsRedacted
+    .replace(/\b((?:authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*)[^\r\n]+/gi, '$1[REDACTED]')
+    .replace(/((?:password|token|secret|api[_-]?key)\s*[:=]\s*)([^\s,;]+)/gi, '$1[REDACTED]')
 }

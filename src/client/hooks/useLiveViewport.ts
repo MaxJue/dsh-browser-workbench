@@ -14,6 +14,10 @@ export function useLiveViewport(
   const topCanvasRef = useRef<HTMLDivElement>(null)
   const bottomCanvasRef = useRef<HTMLDivElement>(null)
   const liveViewInitializedSessionRef = useRef<string | undefined>(undefined)
+  const runLiveViewRef = useRef(runLiveView)
+  runLiveViewRef.current = runLiveView
+  const runSplitViewRef = useRef(runSplitView)
+  runSplitViewRef.current = runSplitView
 
   const splitOrientation = snapshot.splitView?.orientation ?? 'top-bottom'
 
@@ -80,12 +84,12 @@ export function useLiveViewport(
             if (size === undefined) continue
 
             if (size.pane !== undefined) {
-              await runSplitView({ action: 'resize', pane: size.pane, width: size.width, height: size.height })
+              await runSplitViewRef.current({ action: 'resize', pane: size.pane, width: size.width, height: size.height })
             } else if (liveViewInitializedSessionRef.current !== sessionId) {
               liveViewInitializedSessionRef.current = sessionId
-              await runLiveView({ action: 'initialize', mode: liveViewPreference(), width: size.width, height: size.height })
+              await runLiveViewRef.current({ action: 'initialize', mode: liveViewPreference(), width: size.width, height: size.height })
             } else {
-              await runLiveView({ action: 'resize', width: size.width, height: size.height })
+              await runLiveViewRef.current({ action: 'resize', width: size.width, height: size.height })
             }
           }
         })
@@ -121,8 +125,6 @@ export function useLiveViewport(
     snapshot.splitView?.orientation,
     snapshot.splitView?.ratio,
     splitRatio,
-    runLiveView,
-    runSplitView,
     splitOrientation,
   ])
 

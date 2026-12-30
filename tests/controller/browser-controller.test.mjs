@@ -35,7 +35,7 @@ function createAgent(sessionId) {
 
 async function createStore(storageRoot, releaseRuntime) {
   return new BrowserControllerStore({
-    ctx: { tools: { schemas: () => [] } },
+    ctx: { tools: { getAll: () => [] } },
     storageRoot,
     config: { conflictingToolPatterns: ['^browser_'], includeTools: [], excludeTools: [] },
     toolDefinitions: [{ name: OWNED_TOOL }],

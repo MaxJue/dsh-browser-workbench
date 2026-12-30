@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Browser workbench",
+    "description": "Drives a session-scoped Chromium with 29 browser tools and a live right-sidebar view. Open the Browser live view card on the right sidebar Start page, or configure the browser in Settings > Browser. Interactive and sensitive tools ask for approval; CAPTCHA and other verification challenges stay with you. Managed Chromium downloads are supported on Windows, macOS, and Linux; external Chrome or Edge works through its remote-debugging endpoint."
+  }
+}

@@ -2,7 +2,7 @@
 
 [English Version](./TECHNICAL.en.md) | 简体中文
 
-版本 `1.0.0-rc9` 面向 DSH `0.2.2-rc.5`（peer 范围 `^0.2.2-rc.5`），使用 Cordis `~4.1.0` 和 Schemastery `~3.19.0`。
+版本 `1.0.0-rc11` 面向 DSH `0.4.0-rc.1`（`engines.dsh` 与 peer 范围 `^0.4.0-rc.1`），使用 Cordis `~4.3.0` 和 Schemastery `~3.21.0`。
 
 本文说明 BrowserWorkbench 的配置项、工具注册模式、浏览器状态模型、安全边界、内部标识、29 个 Agent 工具、实况面板与设置页绑定规范。安装和功能概览见 [README](./README.md)，测试依据见 [测试报告](./VALIDATION.md)。
 
@@ -259,9 +259,11 @@ Cordis 插件 id: browser-tools
 | --- | --- |
 | `id` / 面板 id | `live` / `dsh-browser-workbench/browser` |
 | `order` | `20` |
-| `title` | 「浏览器实况」 |
-| `description` | 「查看并接管 Agent 正在操作的浏览器」 |
+| `title` | `ctx.locale` 的 `guide.title`（中文「浏览器实况」，英文「Browser live view」） |
+| `description` | `ctx.locale` 的 `guide.description`（中文「查看 Agent 正在操作的浏览器」，英文「See the browser the agent is using」） |
 | `icon` | `BrowserGlyph`（`src/client/components/common/BrowserGlyph.tsx`） |
+
+设置、面板与入口文案统一走 `ctx.locale`：`src/client/locale.ts` 注册 `dsh-browser-workbench` 命名空间并提供 `zh`/`en` 词典，两个 slot 注册都声明 `locale`，组件接收框架注入的 `t`。
 
 `conversation.input.right` 不再注册：composer 旁没有绑定控件，绑定选择在设置页完成。面板的自动展开由 `src/client/auto-reveal-watcher.ts` 承担：它在 `ctx.effect` 里订阅 `ctx.uiSession` 的主 Session 与运行状态，仅当「本轮回答进行中 + 面板关闭 + `panel_activity` 探测到尚未展示过的页面内容」时调用 `controller.open('live')`；用户亲手关掉后本轮不再展开，轮次结束（running 转 false）后重置。探测按秒轮询，`panel_activity` 只读，不分配 View、不启动 screencast。
 
@@ -279,15 +281,11 @@ Cordis 插件 id: browser-tools
 
 ### 2. 设置页绑定分区
 
-`src/client/index.tsx` 通过 `ctx.effect` 注册 `settings.section`：`id: 'browser'`、`order: 60`、label「浏览器」，组件为 `src/client/components/settings/BrowserSettingsSection.tsx`。该组件全部使用内联样式——宿主的设置页作用域下 CSS Module 不生效。
+`src/client/index.tsx` 通过 `ctx.effect` 注册 `settings.section`：`id: 'browser'`、`order: 60`、label 取 `ctx.locale` 的 `settings.label`（中文「浏览器」，英文「Browser」），组件为 `src/client/components/settings/BrowserSettingsSection.tsx`。该组件全部使用内联样式——宿主的设置页作用域下 CSS Module 不生效。
 
 - **三张绑定卡片**（radiogroup「浏览器工具绑定」）：`workbench`「DSH BrowserWorkbench」（自动启动独立 Chromium，按会话隔离）、`existing`「连接现有 Chrome / Edge」（不启动新浏览器，沿用登录态与扩展，展开调试端点输入，默认 `http://127.0.0.1:9222`，附 Windows/macOS 启动命令与 `/json/version` 校验提示）、`off`「停用本插件」。
 - **状态与降级**：展示 `controller_overview` 的当前生效绑定与浏览器会话列表；不可写时提示手改 `~/.dsh/profiles/<profile>/cordis.patch.yml` 中 `- id: browser-tools` 的配置；运行时实际生效值与配置不一致时提示「可能被其他浏览器插件抢占」。
 - **即时生效**：切换后立即写回配置并触发热重载，面板在重载后刷新。
-
-### 3. 导航图标补丁
-
-宿主 `settings.section` 的注册参数不含 icon，左侧导航行图标由宿主的 `navIcon(id)` 写死为齿轮。`src/client/settings-nav-icon.ts` 用 `MutationObserver` 监听设置弹窗，按 label 文本认领「浏览器」行并打上 `data-dsh-browser-nav-icon` 标记，再以 `::before` + mask SVG 把齿轮换成浏览器窗口图形。该做法参考社区插件 dshmarket 的同款补丁，随 `ctx.effect` 一起 dispose。
 
 ## 绑定写回链路
 

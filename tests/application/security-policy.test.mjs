@@ -134,3 +134,38 @@ test('tab navigation to a real URL is treated like navigate', async () => {
   const { result: url } = await run('browser_tabs', { action: 'new', url: 'https://example.com' }, { preset: 'standard' })
   assert.deepEqual(url, { kind: 'ask', reason: 'browser_tabs changes browser or host state' })
 })
+
+test('top-level back navigation, pointer gestures, and sensitive debugger reads ask', async () => {
+  const run = harness()
+  for (const [name, args] of [
+    ['browser_navigate_back', {}],
+    ['browser_hover', { ref: 'e1' }],
+    ['browser_scroll', { direction: 'down' }],
+    ['browser_debugger', { action: 'scope_variables', callFrameId: 'f1', scopeNumber: 0 }],
+  ]) {
+    const { result } = await run(name, args, { preset: 'standard' })
+    assert.equal(result.kind, 'ask', name)
+    assert.equal(result.reason, `${name} changes browser or host state`)
+  }
+})
+
+test('non-interactive subagents cannot use debugger, tab-state, or evidence-clearing tools', async () => {
+  const run = harness({ subagentInteractive: false })
+  for (const [name, args] of [
+    ['browser_debugger', { action: 'attach' }],
+    ['browser_debugger', { action: 'scripts' }],
+    ['browser_debugger', { action: 'call_frames' }],
+    ['browser_debugger', { action: 'scope_variables' }],
+    ['browser_tabs', { action: 'select' }],
+    ['browser_tabs', { action: 'close' }],
+    ['browser_console_messages', { clear: true }],
+    ['browser_network_requests', { clear: true }],
+  ]) {
+    const { result } = await run(name, args, { origin: 'subagent' })
+    assert.deepEqual(result, { kind: 'deny', reason: `delegated browser session cannot use ${name}` }, `${name} ${JSON.stringify(args)}`)
+  }
+  const { result: read } = await run('browser_console_messages', {}, { origin: 'subagent' })
+  assert.deepEqual(read, { kind: 'allow' })
+  const { result: newTab } = await run('browser_tabs', { action: 'new' }, { origin: 'subagent' })
+  assert.deepEqual(newTab, { kind: 'allow' })
+})

@@ -14,11 +14,15 @@ const MAX_ENTRY_BYTES = 512 * 1024 * 1024
 const MAX_ENTRIES = 20000
 const MAX_REDIRECTS = 5
 const KNOWN_ARCHIVES = new Map([
-  ['149.0.7827.55/win64', { bytes: 192511857, md5: '9e81f0a217403ab3d8f2db6c42fd86c1' }],
-  ['149.0.7827.55/mac-arm64', { bytes: 179277110, md5: '6ee24106b1885f68ab79e10b195ba690' }],
-  ['149.0.7827.55/mac-x64', { bytes: 189658978, md5: '1960c48c813f7d7fd2457e2e0e069c7d' }],
-  ['149.0.7827.55/linux64', { bytes: 185646494, md5: 'ee47ffe3753fcf9dd0728d1f427e2a04' }],
+  ['156.0.8078.4/win64', { bytes: 207073013, md5: 'c0533017d8cb3ad5fb4d869b26fe452f' }],
+  ['156.0.8078.4/mac-arm64', { bytes: 194831853, md5: 'd8024114f84cdfae741ed234fa6db7ad' }],
+  ['156.0.8078.4/mac-x64', { bytes: 205332100, md5: '0b836798da83a49e41d440868842ff13' }],
+  ['156.0.8078.4/linux64', { bytes: 200345244, md5: '0fa29e288f17c72aec5abd27a2a30771' }],
 ])
+
+export function knownArchiveIntegrity(browserVersion: string, platform: string): { bytes: number; md5: string } | undefined {
+  return KNOWN_ARCHIVES.get(`${browserVersion}/${platform}`)
+}
 
 export interface ChromiumDescriptor {
   revision: string
@@ -86,7 +90,7 @@ async function descriptor(): Promise<ChromiumDescriptor> {
   const manifest = JSON.parse(await readFile(join(dirname(packagePath), 'browsers.json'), 'utf8')) as PlaywrightBrowsersManifest
   const chromium = manifest.browsers?.find(item => item.name === 'chromium')
   if (chromium?.revision === undefined || chromium.browserVersion === undefined) throw new Error('playwright-core Chromium metadata is unavailable')
-  const integrity = KNOWN_ARCHIVES.get(`${chromium.browserVersion}/${target.platform}`)
+  const integrity = knownArchiveIntegrity(chromium.browserVersion, target.platform)
   if (integrity === undefined) throw new Error(`Chromium ${chromium.browserVersion} does not have verified archive metadata`)
   return {
     revision: chromium.revision,

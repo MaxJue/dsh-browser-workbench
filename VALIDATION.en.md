@@ -8,29 +8,30 @@ This document records the objectives, procedures, and empirical results of valid
 
 > 2026-10-26 update: the client panel is now a single live view, human takeover has been removed in favor of pure screencast observation, composer binding controls are gone, and settings-page three-way binding was added; tools stand at 29 and unit tests stand at 173. Conclusions in sections 2, 7, and 8 that depend on the nine views, the controller menu, or composer controls are superseded and annotated in section 9.
 
+> 2026-12 fix round: fixed the audit findings around diagnostic Compare windows, artifact output, Provider switch failures, IPv6/redirect policy, redaction, approval/subagent policy, extension install/popup, theme tokens, live input/viewport, and multi-panel control. The authoritative unit-test count is now 202; historical 171/173/178 counts describe their own runs. The isolated sandbox Profile and real-Chromium `verify:tools` were re-run; results are recorded at the end.
+
 Release candidate states are formally anchored by external candidate identity descriptors and tarball digests.
 
 ## Target Object
 
 ```text
 package: dsh-browser-workbench
-version: 1.0.0-rc9
-DSH compatibility target: 0.2.2-rc.5
-0.2.2-rc.5 validation: strict typecheck, 173 unit tests, production build, 29-tool Chromium regression (140/140 checks), isolated DSH Web profile boot
-full browser runtime validation: 29-tool regression passed; fresh DSH Web Profile lifecycle and UI acceptance pending
-Node.js: 24.x
-package manager: pnpm 11.x
+version: 1.0.0-rc11
+DSH compatibility target: 0.4.0-rc.1
+0.4.0-rc.1 validation: strict typecheck, 202 unit tests, production build, DSH Desktop load and right-sidebar panel activation, read-only browser tool calls
+Node.js: 24.22.3
+package manager: pnpm 11.28.5
 ```
 
-RC9 declares its direct DSH peers as `^0.2.2-rc.5`, Cordis as `~4.1.0`, Schemastery as `~3.19.0`, and adds `@deepseek-ai/dsh-error` as an explicit type dependency. The old `0.1.x` and `0.2.1.x` compatibility ranges are no longer declared.
+RC11 declares both `engines.dsh` and its direct DSH peers as `^0.4.0-rc.1`, Cordis as `~4.3.0`, Schemastery as `~3.21.0`, and requires Node `^24.22.3 || >=26.13.1`. The old `0.3.0-rc.5` and earlier compatibility range is no longer declared.
 
-DSH `0.2.2-rc.5` moves the `HarnessError` base class into the standalone `@deepseek-ai/dsh-error` package and raises Cordis to `~4.1.0` and Schemastery to `~3.19.0`. BrowserWorkbench still exposes `/api/browser-tools` through Connection's authenticated exact Fetch route, leaving authentication, Host/Origin checks, request limits, and cancellation to Connection; the `insert` dialect of `cordis.patch.yml` is unchanged under loader 1.1.0 and the composed tree still produces the `browser-tools` entry.
+This round reviews the `v0.4.0-alpha.1` / `alpha.2` / `alpha.3` upgrade guides for the delta from DSH `0.3.0-rc.5` to `0.4.0-rc.1` and applies two source migrations: the LLM type-map declaration moves to `@deepseek-ai/dsh-llm/types`, and the client associated service key becomes `uiSession:sessionStatus`. The plugin does not use the other changed surfaces covered by the guides (timer, Forge, PTC, Workspace, session search, Jobs, event options, or chat-transcript width variables). Dependencies move to DSH `0.4.0-rc.1`, Cordis `4.3.0`, Cordis plugins `1.3.0`, and Schemastery `3.21.0`.
 
-Against DSH `0.2.2-rc.5`, strict typecheck, production Host/Client build, 173 unit tests, and the full 29-tool integration against the local Chrome `158.0.8127.37` (140 assertions) pass. An isolated `DSH_HOME` was used to boot a real DSH `0.2.2-rc.5` Web profile linked to this repository, verifying the Host plugin mount (`--dump-config` includes `browser-tools`), an authenticated RPC round trip (`controller_overview` returns `registrationMode: global`, `configurable: true`), and the right-sidebar "浏览器实况" guide card plus panel render (tab `BrowserWorkbench`, not-connected guide) with no browser console or page errors. Fresh DSH Web Profile install/start/uninstall acceptance, rewriting the stale panel and RPC e2e scripts for the new UI, and macOS/Linux hardware acceptance remain pending. Prior `0.2.1-rc.2` / `0.2.1-rc.3` and `0.1.x` conclusions do not carry over to `0.2.2-rc.5`.
+On DSH `0.4.0-rc.1` / Windows / Node 24.22.3, strict typecheck reports 0 errors, all 202 unit tests pass, the production Host/Client build succeeds, and the hot-loaded Host and Client registrations are active on Desktop. The real-Chromium `verify:*` suite and isolated-Profile regressions were not re-run in this round; the earlier `0.3.0-rc.5` record remains in section 19, and this round is recorded in section 20.
 
-## 1. 30 Browser Tools Integration
+## 1. 29 Browser Tools Integration
 
-**Objective**: Ensure all 30 Agent browser tools operate end-to-end against real Chromium instances rather than mocking layers or unit stubs.
+**Objective**: Ensure all 29 Agent browser tools operate end-to-end against real Chromium instances rather than mocking layers or unit stubs.
 
 **Scope**: Tab management, navigation, observation, interactions, upload/download, console capture, network interception, debugger stepping, Source Map resolution, performance profiling, emulation, provider orchestration, extensions, and forensic diagnostics.
 
@@ -169,7 +170,7 @@ The runtime layer drives real Chrome (`Chrome/155.0.8059.85`) over `external-cdp
 - `browser_profile artifact_read` refuses a 14 MB heap snapshot, so the case reads the smallest artifact instead.
 - Screenshotting the DSH page itself while the panel streams live frames can occasionally hit Playwright's 30 s screenshot budget, so `verify:panel` retries once and downgrades to SKIP rather than failing a functional check; no functional assertion depends on the screenshots.
 - **Managed launch is not exposed on the tool surface**: the provider only accepts `external-cdp` (the panel itself says it will not download or host a new browser), and `providerBinding` is only ever written as `disconnected` or `external-cdp`. `verify:managed` therefore calls the runtime's protected `persistentContext()` / `launchSharedPersistentContext()` directly and drives real browsers through them (16 checks); "a tool-surface user cannot reach it" is a product decision, not a test gap.
-- **The managed-download metadata table lags behind playwright-core**: `KNOWN_ARCHIVES` only lists `149.0.7827.55` while playwright-core 1.64.1 expects `156.0.8078.4`, so `descriptor()` fails closed with `Chromium 156.0.8078.4 does not have verified archive metadata`. That is deliberate integrity policy (no download and no extraction without verified bytes + md5); closing the gap needs the metadata for that build fetched online. The install path itself is verified offline against a local HTTP server and a real ZIP (`verify:managed`: size/digest verification, tampered digest refusal, non-HTTPS refusal, stalled-download timeout).
+- **Managed-download metadata table**: the 2026-12 fix round aligned `KNOWN_ARCHIVES` with Chromium `156.0.8078.4` from playwright-core 1.64.1 (sizes and md5 values come from Google Cloud Storage `x-goog-hash`). A playwright-core upgrade must update it; unknown versions still fail closed.
 - **Proxy and HTTPS only apply to managed launch**: `verify:managed` covers `custom` (plain HTTP forwarding, HTTPS `CONNECT` tunnels, Basic auth with the 407 challenge and replay), `direct` (`--no-proxy-server`, zero proxy entries) and `system`, using a local proxy server; the HTTPS fixture uses a self-signed PFX trusted temporarily with `certutil -addstore -user Root` and removed with `-delstore` at the end of the run, with no outbound network dependency.
 - **Session rows are invisible to `runtime.evaluate`**: DSH sidebar session rows cannot be found by `querySelectorAll` inside `runtime.evaluate` (`textContent` omits the title while `innerText` has it), so the cross-restart replay drives them with Playwright locators and the sidebar search box (`input[placeholder="搜索会话名称"]`). That is a harness observation difference, not a plugin defect.
 
@@ -242,7 +243,7 @@ Unit tests adjusted to 171; input module and gesture cases removed while all rem
 | Binding write-back (`configEditor`) | `src/compat/config-editor.ts` | After switching, `- id: browser-tools` in `~/.dsh/profiles/<profile>/cordis.patch.yml` changes its `toolRegistrationMode` / `providerMode` / `externalCdpEndpoint` and hot-reloads; when not writable, the manual-edit hint appears |
 | `disabled` mode | `src/application/config.ts`, `src/compat/rpc-dispatcher.ts` | After "Disable this plugin", `browser_*` disappears from the tool surface, `controller_status` returns `blockers: ['browser-tools-disabled']`, and the panel reports the disabled state |
 | External CDP auto-connect | `ensureAutoProvider` in `src/runtime/runtime-core-foundation.ts` | With `providerMode: external` plus `externalCdpEndpoint`, a fresh session attaches to the already-running remote-debugging Chrome on first browser use, without `browser_provider connect` |
-| Navigation icon patch | `src/client/settings-nav-icon.ts` | The gear on the "Browser" row of the settings dialog becomes a browser-window icon; closing the dialog removes `data-dsh-browser-nav-icon` and the injected `<style>` |
+| Settings navigation icon | Host default gear | Removed the `MutationObserver` patch over host navigation DOM; the plugin no longer rewrites host structure |
 | RPC surface change | `src/compat/rpc-dispatcher.ts` | `controller_overview` and `controller_set_browser_choice` are callable; `controller_set_registration_mode` no longer exists (calls report an unknown endpoint) |
 
 > UI acceptance this round rests on hands-on use of the desktop Profile, evidenced by `assets/browser-workbench-{entry,panel,settings,settings-existing}.png`. Paths with no recorded evidence (the real external CDP auto-connect, the write-back failure branches, multi-session switching) are listed in 9.4 and are not claimed as proven.
@@ -251,21 +252,20 @@ Unit tests adjusted to 171; input module and gesture cases removed while all rem
 
 | Location | Original claim | Current status |
 | --- | --- | --- |
-| 7.2 "Real UI panel" | `verify:panel` 33/33 covering "controller menu activation → 9 panel views" | **Superseded**: `scripts/verify/e2e-panel.mjs` still asserts the old composer menu and nine views, so it necessarily fails today; **pending rewrite**, not counted as passing |
+| 7.2 "Real UI panel" | `verify:panel` 33/33 covering "controller menu activation → 9 panel views" | Rewritten for the live-only panel (live frame, address bar, display mode) and passing 8/8; see section 18 |
 | 7.2 "Instance" | `verify:instance` 10/10 including the composer slot and binding control | Partially superseded: `conversation.input.right` is no longer registered, so those assertions must be rewritten and re-run |
 | 7.3 defect #1 (composer slot crash) | Fixed by stabilizing `usePanelSync` callbacks | No longer applicable: `usePanelSync` is deleted and the composer control is gone entirely |
 | 7.3 defect #4 (provider endpoint input lacked an accessible name) | Added `aria-label="远程调试地址"` in `ProviderView` | The component is deleted; the settings-page `existing` card's "browser debugging endpoint" input takes over |
 | 7.4 "…drove all 9 panel views plus Provider connect…" | Nine views and Provider connect passed in the real UI | **Superseded**: the panel only hosts the live view; the Provider entry moved to the settings page |
 | 7.4 "Managed launch is not exposed on the tool surface" | The provider only accepts `external-cdp` | Partially superseded: `providerMode: auto` launches a session browser again; `external` still only uses external CDP |
-| 7.4 numbering / 8.3 reproduce list | `verify:panel` and `verify:rpc` counted as panel and RPC layers | Both **pending rewrite**; until then, 9.1 static gates plus this round's manual checks are the evidence |
+| 7.4 numbering / 8.3 reproduce list | `verify:panel` and `verify:rpc` counted as panel and RPC layers | Both rewritten and passing (`verify:panel` 8/8, `verify:rpc` 14/14); see section 18 |
 | 8.1 "`config.ts` exposes 21 options" | 21 options | Now **22**: `externalCdpEndpoint` was added and `toolRegistrationMode` gained `disabled` |
-| 8.2 "claim BrowserWorkbench through the real controller menu" | 16/16 covering the claim and persistence across reloads | The claim entry point is gone (`session-select` is no longer offered in the UI), **pending rewrite** as settings-page three-way binding cases |
+| 8.2 "claim BrowserWorkbench through the real controller menu" | 16/16 covering the claim and persistence across reloads | The claim entry point is gone (`session-select` is no longer offered in the UI); the current RPC checks cover the auth boundary, envelope, and overview/status (14/14), see section 18 |
 
-### 9.4 Not yet proven / pending rewrite
+### 9.4 Not yet proven / follow-up
 
-- `scripts/verify/e2e-panel.mjs` and `scripts/verify/e2e-rpc.mjs` are **pending rewrite**: both assert the old composer menu and nine-view routing and do not run today. Until they are rewritten and pass, this report claims no automated result for the panel layer or the RPC success path.
+- `scripts/verify/e2e-panel.mjs` and `scripts/verify/e2e-rpc.mjs` have been rewritten and pass in the isolated sandbox; see section 18.
 - The three settings write-back failure branches (no `configEditor` service, missing `browser-tools` entry, entry overridden by a home patch) are covered only by unit tests and manual scenarios; there is no e2e yet.
-- The navigation icon patch depends on host DOM structure (`[role="dialog"] nav button` plus label text) and must be re-checked whenever the host settings page changes.
 - The real external CDP auto-connect path (including the `PROVIDER_UNAVAILABLE` message on failure) needs a manual re-run against a real Chrome started with a remote-debugging port.
 - The full `disabled` → re-enable round trip was only checked manually in a single session; concurrent switching across sessions is unverified.
 
@@ -273,7 +273,7 @@ Unit tests adjusted to 171; input module and gesture cases removed while all rem
 
 ```powershell
 npm run typecheck
-npm test          # 171 / 171
+npm test          # 202 / 202
 npm run build     # lib/client.js + lib/index.mjs
 
 # Panel / settings acceptance (desktop profile, manual)
@@ -285,3 +285,52 @@ npm run build     # lib/client.js + lib/index.mjs
 # npm run verify:panel
 # npm run verify:rpc
 ```
+
+## 17. 2026-12 Fix Round and Isolated Sandbox Verification
+
+Environment: Windows, DSH `0.3.0-rc.2`, DSH-bundled Node `v24.22.3`; the Profile was `verify` under `.sandbox/home` (linked to this repository), leaving the desktop Profile untouched.
+
+- `npm run typecheck`: 0 errors.
+- `npm test`: 202/202 pass.
+- `npm run build`: exit 0; emits `lib/index.mjs`, `lib/index.d.mts`, and `lib/client.js`.
+- `node scripts/check-public-package.mjs`: 23 tarball entries, byte-identical to the worktree, including the new `locale/en.json`, `locale/zh.json`, and `icon.svg`.
+- `npm run verify:tools`: 140/140 pass (real Chromium and local fixtures across the 29 tools).
+- `npm run verify:config`: 13/13 pass.
+- `npm run verify:extensions`: 19/19 pass.
+- Isolated sandbox boot: `dsh --profile verify --port 31881 --no-open` started with its own `DSH_HOME`; the Web page exposed `window.__DSH_BOOT__` and the plugin style, the right-sidebar Start page showed the "Browser live view" card, clicking it rendered the `BrowserWorkbench` panel ("browser not started"), and the settings dialog showed the Browser section with its three binding cards. No console or page errors occurred. The sandbox server was stopped after verification.
+
+Follow-up work (locale, runtime file split, verification-script rewrite, fresh-profile install/uninstall, managed and proxy checks) is recorded in section 18. `verify:tools` covers the runtime layer, not end-to-end DSH UI tool calls.
+
+## 18. Follow-up and Final Sandbox Verification
+
+- The client UI registers the `dsh-browser-workbench` namespace through `ctx.locale` with `zh`/`en` dictionaries; the right-sidebar entry, panel, and settings section take their visible copy from the active locale. The panel and settings components receive the framework-injected `t` through the slot `locale` option.
+- Removed the `runtime.ts` / `runtime-actions.ts` forwarding files and updated all imports. SourceMap resolution moved to `src/diagnostics/diagnostic-source-map.ts`; the client build target is now `es2022`.
+- Rewritten verification scripts were re-run in the isolated sandbox: `verify:instance` 10/10 in both `zh-CN` and `en-US` (guide and panel copy follow the active locale); `verify:panel` 8/8 (the browser is started through the authenticated RPC, then the real UI checks the live frame, address-bar navigation, and display-mode switch); `verify:rpc` 14/14 (auth boundary, Connection envelope, overview/status). `verify:managed` 16/16 (fixed certificate SHA-1 thumbprint matching and added `scripts/verify/make-fixture-certificate.ps1`; the HTTPS CONNECT check passes). `verify:tools` 140/140, `verify:config` 13/13, and `verify:extensions` 19/19 were re-run.
+- Fresh Web profile: `verify-fresh` was created from the `web` template; after `dsh plugin --profile verify-fresh add <repo>` the profile booted (separate port and `DSH_HOME`) and `verify:instance` passed 10/10. After `dsh plugin --profile verify-fresh remove dsh-browser-workbench`, both the dependency and bundle entry were removed; a subsequent boot reported zero plugin styles, guide entries, and panel entries. The sandbox server and test browsers were stopped.
+- Environment limits: macOS/Linux could not be verified on this machine; `verify:persist` targets the removed controller-selection UI and is not part of this regression.
+
+## 19. DSH 0.3.0-rc.5 Compatibility Regression (2026-12-25)
+
+Environment: Windows, the installed DSH `0.3.0-rc.5` Desktop (both `Runtime.getVersion` and the installed package report this version), DSH-bundled Node `v24.22.3`, and pnpm `11.28.5`. The isolated `verify` Profile lives under `.sandbox/home` and links to this repository. On the current Desktop Profile, `cordis_inspect` also confirms that the `browser` entry in `settings.section` and the `dsh-browser-workbench/browser` entry in `sidebar.right.pane.tab` are active.
+
+- `pnpm install --no-frozen-lockfile`: every direct DSH dev dependency is on `0.3.0-rc.5`, Cordis is on `4.2.1`, the Cordis plugins on `1.2.1`, and Schemastery on `3.20.1`; `@deepseek-ai/dsh-session-data@0.3.0-rc.5` was added as a dev dependency and `pnpm peers check` reports no peer issues.
+- `npm run typecheck`: 0 errors.
+- `npm test`: 202/202 pass.
+- `npm run build`: exit 0; emits `lib/index.mjs`, `lib/index.d.mts`, `lib/client.js`, and `lib/client.js.map`.
+- `verify:tools`: 140/140; `verify:config`: 13/13; `verify:extensions`: 19/19; `verify:managed`: 16/16.
+- Isolated DSH `0.3.0-rc.5` Web instance: `verify:instance` 10/10 (right-sidebar "Browser live view" guide card, `BrowserWorkbench` panel, Browser settings section, zero console/page errors); `verify:rpc` 14/14; `verify:panel` 8/8 (authenticated RPC starts a browser, live frame, address-bar navigation, display-mode switch).
+- `node scripts/check-public-package.mjs`: the rc11 tarball's 23 files are byte-identical to the worktree.
+- Fresh-profile install/uninstall was not re-run in this round; its latest record remains the rc10 run on DSH `0.3.0-rc.2`. macOS/Linux hardware verification remains pending.
+
+## 20. DSH 0.4.0-rc.1 Compatibility Regression (2026-12-29)
+
+Environment: Windows, the installed DSH `0.4.0-rc.1` Desktop (both `Runtime.getVersion` and the installed package report this version), DSH-bundled Node `v24.22.3`, and pnpm `11.28.5`. The current Desktop Profile links to this repository and the host hot-loaded the plugin.
+
+- Upgrade guides: all entries in `v0.4.0-alpha.1`, `v0.4.0-alpha.2`, and `v0.4.0-alpha.3` were reviewed; two migrations apply: the LLM type-map declaration entry (`@deepseek-ai/dsh-llm/types`) and the associated service key (`uiSession:sessionStatus`). The plugin does not use the other changed surfaces.
+- Dependencies: after `pnpm install`, every direct DSH dev dependency is on `0.4.0-rc.1`, Cordis is `4.3.0`, Cordis include/loader/group are `1.3.0`, and Schemastery is `3.21.0`.
+- `pnpm typecheck`: 0 errors.
+- `pnpm test`: 202/202 pass.
+- `pnpm build`: exit 0; emits `lib/index.mjs`, `lib/index.d.mts`, `lib/client.js`, and `lib/client.js.map`.
+- Runtime: `list_bundles` no longer returns `incompatible-version`; `list_plugins` reports `include:browser-tools` as `enabled: true` / `fiberPhase: active`; `cordis_inspect` confirms the client `settings.section` `browser` entry and the `sidebar.right.pane.tab` `dsh-browser-workbench/browser` entry are both `active: true`.
+- Desktop: the right-sidebar `BrowserWorkbench` tab opens and renders the live view; `browser_tabs list`, `browser_live_view status`, and `browser_provider list` succeed.
+- Not re-run in this round: `verify:tools`, `verify:config`, `verify:extensions`, `verify:managed`, `verify:instance`, `verify:panel`, `verify:rpc`, `verify:persist`, and `check-public-package`; section 19 records the earlier `0.3.0-rc.5` run.

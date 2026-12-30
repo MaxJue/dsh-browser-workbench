@@ -18,7 +18,8 @@ interface MountedTab {
 }
 
 export function createPanelController(openUnattached: (view: BrowserPanelView) => void): PanelController {
-  const mountedTabs = new Map<string, MountedTab>()
+  const mountedTabs = new Map<string, Map<string, MountedTab>>()
+  const currentTabs = new Map<string, string>()
   const listeners = new Map<string, Set<(state: { open: boolean; view?: BrowserPanelView }) => void>>()
   // useSyncExternalStore compares snapshots by identity, so a session must keep
   // returning the same object until its mount state really changes; a fresh
@@ -26,7 +27,9 @@ export function createPanelController(openUnattached: (view: BrowserPanelView) =
   const closedSnapshot: { open: boolean; view?: BrowserPanelView } = Object.freeze({ open: false })
   const snapshots = new Map<string, { open: boolean; view?: BrowserPanelView }>()
   const snapshot = (sessionId: string): { open: boolean; view?: BrowserPanelView } => {
-    const mounted = mountedTabs.get(sessionId)
+    const mounts = mountedTabs.get(sessionId)
+    if (mounts === undefined || mounts.size === 0) return closedSnapshot
+    const mounted = mounts.get(currentTabs.get(sessionId) ?? '') ?? mounts.values().next().value
     if (mounted === undefined) return closedSnapshot
     const previous = snapshots.get(sessionId)
     if (previous !== undefined && previous.view === mounted.view) return previous
@@ -42,9 +45,12 @@ export function createPanelController(openUnattached: (view: BrowserPanelView) =
   return {
     open(sessionId, view) {
       try {
-        const mounted = mountedTabs.get(sessionId)
-        if (mounted === undefined) openUnattached(view)
-        else mounted.openTab(view)
+        const mounts = mountedTabs.get(sessionId)
+        if (mounts === undefined || mounts.size === 0) openUnattached(view)
+        else {
+          const mounted = mounts.get(currentTabs.get(sessionId) ?? '') ?? mounts.values().next().value
+          mounted?.openTab(view)
+        }
         return { ok: true }
       } catch (cause) {
         return { ok: false, message: cause instanceof Error ? cause.message : String(cause) }
@@ -52,28 +58,44 @@ export function createPanelController(openUnattached: (view: BrowserPanelView) =
     },
     close(sessionId) {
       const targets = sessionId === undefined
-        ? [...mountedTabs.entries()]
-        : [...mountedTabs.entries()].filter(([mountedSessionId]) => mountedSessionId === sessionId)
-      for (const [mountedSessionId, mounted] of targets) {
+        ? [...mountedTabs.keys()]
+        : mountedTabs.has(sessionId) ? [sessionId] : []
+      for (const mountedSessionId of targets) {
+        const mounts = mountedTabs.get(mountedSessionId)
         mountedTabs.delete(mountedSessionId)
-        mounted.closeTab()
+        currentTabs.delete(mountedSessionId)
+        for (const mounted of mounts?.values() ?? []) mounted.closeTab()
         notify(mountedSessionId)
       }
     },
     attach(sessionId, tabId, closeTab, openTab) {
       const token = {}
-      mountedTabs.set(sessionId, { tabId, closeTab, openTab, token })
+      let mounts = mountedTabs.get(sessionId)
+      if (mounts === undefined) {
+        mounts = new Map()
+        mountedTabs.set(sessionId, mounts)
+      }
+      mounts.set(tabId, { tabId, closeTab, openTab, token })
+      currentTabs.set(sessionId, tabId)
       notify(sessionId)
       return () => {
-        if (mountedTabs.get(sessionId)?.token !== token) return
-        mountedTabs.delete(sessionId)
+        const current = mountedTabs.get(sessionId)
+        if (current?.get(tabId)?.token !== token) return
+        current.delete(tabId)
+        if (currentTabs.get(sessionId) === tabId) {
+          const next = current.keys().next().value
+          if (next === undefined) currentTabs.delete(sessionId)
+          else currentTabs.set(sessionId, next)
+        }
+        if (current.size === 0) mountedTabs.delete(sessionId)
         notify(sessionId)
       }
     },
     update(sessionId, tabId, view) {
-      const mounted = mountedTabs.get(sessionId)
-      if (mounted === undefined || mounted.tabId !== tabId || mounted.view === view) return
+      const mounted = mountedTabs.get(sessionId)?.get(tabId)
+      if (mounted === undefined || mounted.view === view) return
       mounted.view = view
+      currentTabs.set(sessionId, tabId)
       notify(sessionId)
     },
     subscribe(sessionId, listener) {

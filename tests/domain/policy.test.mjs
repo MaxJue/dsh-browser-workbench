@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import test from 'node:test'
-import { assertCdpEndpoint, assertUrlAllowed, redactUrl, resolveConfig } from '../../src/domain/policy.ts'
+import { assertCdpEndpoint, assertUrlAllowed, redactText, redactUrl, resolveConfig } from '../../src/domain/policy.ts'
 
 test('resolveConfig applies defaults and normalizes configured values', () => {
   const config = resolveConfig({
@@ -54,6 +54,18 @@ test('URL policies reject credentials, disallowed origins and disabled loopback'
   assert.throws(() => assertUrlAllowed(resolveConfig({ allowLoopback: false }), 'http://localhost'), /loopback/)
 })
 
+test('URL policies cover IPv6, mapped addresses, and trailing-dot localhost', () => {
+  const loopbackOff = resolveConfig({ allowLoopback: false })
+  for (const url of ['http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://localhost./', 'http://0.0.0.0/']) {
+    assert.throws(() => assertUrlAllowed(loopbackOff, url), /loopback/, url)
+  }
+  const privateOff = resolveConfig({ allowPrivateNetwork: false })
+  for (const url of ['http://10.0.0.1/', 'http://[fc00::1]/', 'http://[fe80::1]/', 'http://[::ffff:192.168.1.2]/']) {
+    assert.throws(() => assertUrlAllowed(privateOff, url), /private-network/, url)
+  }
+  assert.equal(assertUrlAllowed(resolveConfig({ allowLoopback: true }), 'http://[::1]/').hostname, '[::1]')
+})
+
 test('CDP endpoints allow supported protocols but reject unsafe forms', () => {
   assert.equal(assertCdpEndpoint('ws://127.0.0.1:9222/devtools').protocol, 'ws:')
   assert.throws(() => assertCdpEndpoint('file:///tmp/devtools'), /not allowed/)
@@ -62,4 +74,9 @@ test('CDP endpoints allow supported protocols but reject unsafe forms', () => {
 
 test('redactUrl masks sensitive query values while preserving ordinary parameters', () => {
   assert.equal(redactUrl('https://example.com/?page=2&access_token=secret'), 'https://example.com/?page=2&access_token=%5BREDACTED%5D')
+})
+
+test('redactText masks sensitive query values and credential-shaped text', () => {
+  assert.equal(redactText('failed https://example.com/?page=2&token=secret'), 'failed https://example.com/?page=2&token=[REDACTED]')
+  assert.equal(redactText('authorization: Bearer abc123'), 'authorization: [REDACTED]')
 })

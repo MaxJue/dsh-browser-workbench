@@ -6,7 +6,7 @@ import { browserChoiceOf, browserSettingsWriteState, writeBrowserChoice } from '
 import type { BrowserToolChoice } from './config-editor.ts'
 import { createBrowserNotice } from './dsh-message.ts'
 import type { BrowserControllerSnapshot, BrowserControllerStore } from '../controller/browser-controller.ts'
-import type { BrowserRuntime } from '../runtime/runtime.ts'
+import type { BrowserRuntimePanelActions as BrowserRuntime } from '../runtime/runtime-panel-actions.ts'
 import type {
   BrowserDebuggerAction,
   BrowserEmulateAction,
@@ -83,6 +83,9 @@ export function bindBrowserRpc(ctx: Context, runtime: BrowserRuntime, options: B
           const writeState = browserSettingsWriteState(ctx)
           const configuredMode = options.getConfiguredToolRegistrationMode()
           const configuredProviderMode = options.getConfiguredProviderMode()
+          const activeSessionCount = controller === undefined && effectiveToolRegistrationMode === 'global'
+            ? runtime.activeSessionCount()
+            : undefined
           return rpcSuccess({
             registrationMode: effectiveToolRegistrationMode,
             configuredMode,
@@ -92,6 +95,7 @@ export function bindBrowserRpc(ctx: Context, runtime: BrowserRuntime, options: B
             configurable: writeState.configurable,
             ...(writeState.message === undefined ? {} : { configurableMessage: writeState.message }),
             sessions: controller?.list() ?? [],
+            ...(activeSessionCount === undefined ? {} : { activeSessionCount }),
           })
         }
 

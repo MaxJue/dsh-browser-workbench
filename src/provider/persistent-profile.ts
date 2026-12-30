@@ -101,9 +101,9 @@ export class PersistentProfileStore {
       if (parsed.version === 1) return { ratio, orientation: 'top-bottom' }
       if (parsed.version === 2 && (parsed.orientation === 'top-bottom' || parsed.orientation === 'left-right')) return { ratio, orientation: parsed.orientation }
       return { ratio: 0.5, orientation: 'top-bottom' }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ratio: 0.5, orientation: 'top-bottom' }
-      throw error
+    } catch {
+      // A damaged layout preference must never prevent a Session from starting.
+      return { ratio: 0.5, orientation: 'top-bottom' }
     }
   }
 
@@ -164,7 +164,7 @@ export class PersistentProfileStore {
         }
       }))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) return []
       throw error
     }
   }
